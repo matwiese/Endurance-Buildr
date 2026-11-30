@@ -16,7 +16,7 @@
 :root{color-scheme:light dark;
   --bg:light-dark(#EDEFF2,#0E1216);--card:light-dark(#FFFFFF,#161C22);--ink:light-dark(#12161B,#E9EDF1);--ink2:light-dark(#4A555F,#9AA6B2);
   --line:light-dark(#D5DAE0,#2A333C);--soft:light-dark(#F3F5F7,#1C232A);
-  --red:light-dark(#D8232A,#FF5A5F);--navy:light-dark(#1B3A5C,#7FB0E6);--gold:light-dark(#C98A04,#F0B43A);--green:light-dark(#2E7D4F,#5FC88A);--grey:light-dark(#8B97A3,#6C7884);--chL:light-dark(#2E7D4F,#5FC88A);--chR:light-dark(#7A3E9D,#C28BE0);
+  --red:light-dark(#D8232A,#FF5A5F);--navy:light-dark(#1B3A5C,#7FB0E6);--gold:light-dark(#C98A04,#F0B43A);--green:light-dark(#2E7D4F,#5FC88A);--grey:light-dark(#8B97A3,#6C7884);--chL:light-dark(#1F6FD1,#6AA8FF);--chR:light-dark(#E8730C,#FF9F45);--tot:light-dark(#5F6873,#AEB8C2);
   --disp:"Barlow Condensed","Arial Narrow",Arial,sans-serif;--body:"Inter",system-ui,-apple-system,"Segoe UI",Arial,sans-serif}
 :root[data-theme=light]{color-scheme:light}
 :root[data-theme=dark]{color-scheme:dark}
@@ -93,6 +93,8 @@ label.ck{display:inline-flex;gap:6px;align-items:center;white-space:nowrap;margi
 .lv .big{grid-column:1/-1}
 .lv .big b{font-size:40px;color:var(--red)}
 .lv .rfd b{color:var(--navy)}
+.lv .big.tot b{color:var(--tot)}
+.lv .big.tot .bar i{background:var(--tot)}
 .lv .chl b{color:var(--chL)}
 .lv .chr b{color:var(--chR)}
 .bar{height:6px;background:var(--soft);border-radius:3px;margin-top:5px;overflow:hidden}
@@ -170,7 +172,7 @@ details summary{cursor:pointer;font-weight:600}
       <div class="chart-head">
         <h2 id="chartTitle">Kraft-Zeit-Kurve</h2>
         <div class="legend">
-          <span><i style="background:var(--red)"></i>Kraft (gefiltert)</span>
+          <span><i id="lgTotI" style="background:var(--red)"></i><span id="lgTot">Kraft (gefiltert)</span></span>
           <span><i style="background:var(--grey);opacity:.6"></i>Rohsignal</span>
           <span><i style="background:var(--navy)"></i>RFD gleitend</span>
           <span id="lgL" hidden><i style="background:var(--chL)"></i>Links</span>
@@ -203,7 +205,7 @@ details summary{cursor:pointer;font-weight:600}
           <button type="button" data-s="1">1×</button>
         </span>
         <span id="chBox" hidden style="display:inline-flex;flex-wrap:wrap;gap:4px;align-items:center;border:1px solid var(--line);border-radius:3px;padding:2px 8px;background:var(--card)">Kurven
-          <label class="ck"><input type="checkbox" id="ckTot" checked> Gesamt</label>
+          <label class="ck" style="color:var(--tot)"><input type="checkbox" id="ckTot" checked> Gesamt</label>
           <label class="ck" style="color:var(--chL)"><input type="checkbox" id="ckL" checked> Links</label>
           <label class="ck" style="color:var(--chR)"><input type="checkbox" id="ckR" checked> Rechts</label>
         </span>
@@ -5734,7 +5736,7 @@ function renderSettings(){
   drawLever();
   $('warn').innerHTML=cur?cur.A.warn.map(w=>`<div class="warn">${esc(w)}</div>`).join(''):'';
   $('chartTitle').textContent = cur ? TABS[tab].name+' · '+pp.name+' · '+cur.label : TABS[tab].name;
-  { const hc=!!(cur&&cur.A.ch); $('chBox').hidden=$('lgL').hidden=$('lgR').hidden=!hc; }
+  { const hc=!!(cur&&cur.A.ch); $('chBox').hidden=$('lgL').hidden=$('lgR').hidden=!hc; $('lgTot').textContent=hc?'Gesamt':'Kraft (gefiltert)'; $('lgTotI').style.background=hc?'var(--tot)':'var(--red)'; }
   $('ckTorque').disabled = !(L()>0); if(!(L()>0)) $('ckTorque').checked=false;
 }
 function drawLever(){
@@ -5857,7 +5859,7 @@ function renderLive(){
   let ph='Vor Onset'; if(act){ if(i<A.pk) ph = i<A.c80.i?'Kraftanstieg':'Annäherung an Fmax'; else if(i===A.pk) ph='Maximum erreicht'; else if(i<=A.end) ph='Relaxation'; else ph='Nach Kontraktion'; }
   $('phase').textContent=ph;
   const cells=[
-    ['big','Kraft F(t)', fx(cv(F),S.unit==='kg'?2:1), uF(), `<div class="bar"><i style="width:${Math.max(0,Math.min(100,F/A.r.Fmax*100))}%"></i></div>`],
+    [A.ch?'big tot':'big',A.ch?'Gesamtkraft F(t)':'Kraft F(t)', fx(cv(F),S.unit==='kg'?2:1), uF(), `<div class="bar"><i style="width:${Math.max(0,Math.min(100,F/A.r.Fmax*100))}%"></i></div>`],
     ['','Zeit ab Onset', fx(rel*1000,0), 'ms'],
     S.net!=='off'?['','Brutto-Kraft', fx(cv(F+A.pre),S.unit==='kg'?2:1), uF()]:null,
     A.ch?['chl','Links', fx(cv(A.ch[0].f[i]),S.unit==='kg'?2:1), uF()+' · '+fx(A.ch[0].f[i]/(A.ch[0].f[i]+A.ch[1].f[i])*100,0)+' %']:null,
@@ -5892,9 +5894,10 @@ let PAD={l:54,r:14,t:16,b:26};
 function draw(){
   const {c,W,H}=setupCv($('cvF')), R=setupCv($('cvR'));
   c.clearRect(0,0,W,H); R.c.clearRect(0,0,R.W,R.H);
-  const ink=resolve('var(--ink)'), ink2=resolve('var(--ink2)'), line=resolve('var(--line)'), red=resolve('var(--red)'), navy=resolve('var(--navy)'), gold=resolve('var(--gold)'), grey=resolve('var(--grey)'), card=resolve('var(--card)');
+  const ink=resolve('var(--ink)'), ink2=resolve('var(--ink2)'), line=resolve('var(--line)'), redC=resolve('var(--red)'), navy=resolve('var(--navy)'), gold=resolve('var(--gold)'), grey=resolve('var(--grey)'), card=resolve('var(--card)');
   if(!cur){ c.fillStyle=ink2; c.font='15px Inter,sans-serif'; c.textAlign='center'; c.fillText('CSV importieren oder „Beispiel laden“',W/2,H/2); return; }
   const A=cur.A, torque=$('ckTorque').checked && L()>0;
+  const red = A.ch ? resolve('var(--tot)') : redC;
   const yv=v=> torque? v*L() : cv(v);
   const yu= torque?'Nm':uF();
   const [x0,x1]=xRange();
