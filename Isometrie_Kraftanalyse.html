@@ -246,7 +246,7 @@ details summary{cursor:pointer;font-weight:600}
           <label>Tiefpass Butterworth (Hz, 0 = aus)<input id="sFc" type="number" step="1" min="0"></label>
           <label>Vorspannung
             <select id="sNet">
-              <option value="auto">Wert bei t = 0 abziehen (netto)</option>
+              <option value="auto">Automatisch abziehen (netto)</option>
               <option value="manual">Manueller Wert abziehen</option>
               <option value="off">Nicht abziehen (brutto)</option>
             </select>
@@ -5431,7 +5431,9 @@ const P = t => (t && (TS[t.tab||tab].persons[t.pkey]||persons[t.pkey])) || {name
 function personFromFile(fn){
   const b=fn.replace(/\.(csv|txt)$/i,'').replace(/^[0-9a-f]{8}-/i,'');
   const m=b.match(/_([^_]+)_\d{1,2}[A-Z][a-z]{2}\d{2}_/);
-  return (m?m[1]:b).trim()||'Person';
+  if(m) return m[1].trim();
+  if(/-\d{4}\.\d{2}\.\d{2}-\d{2}\.\d{2}\.\d{2}/.test(b)) return b.split('-')[0].replace(/_/g,' ').trim()||'Person';
+  return b.trim()||'Person';
 }
 function getPerson(name){
   const key=name.toLowerCase();
@@ -5449,8 +5451,9 @@ function num(s){ if(s==null) return NaN; s=String(s).trim().replace(/^"|"$/g,'')
 function parseFile(text, fname){
   text = text.replace(/^﻿/,'');
   const lines = text.split(/\r?\n/);
-  const delim = (lines.slice(0,60).join('').split(';').length > lines.slice(0,60).join('').split(',').length) ? ';' : ',';
-  const sp = l => l.split(delim);
+  const sample = lines.slice(0,80).join('\n').replace(/"[^"]*"/g,'');
+  const delim = (sample.split(';').length > sample.split(',').length) ? ';' : ',';
+  const sp = l => { if(l.indexOf('"')<0) return l.split(delim); const o=[]; let c='', q=false; for(const ch of l){ if(ch==='"') q=!q; else if(ch===delim&&!q){ o.push(c); c=''; } else c+=ch; } o.push(c); return o; };
   const out = [];
   const isKin = /Rohkanal|CHANNEL_\d|Kinvent/i.test(text);
   if (isKin) {
@@ -5478,17 +5481,34 @@ function parseFile(text, fname){
       return mkTrial(fname, b.side, b.rep, b.t, b.f, fsHint, meta, dev, params, cols);
     });
   }
-  // generisch: erste zwei numerische Spalten
-  let hdr = '', t = [], f = [];
+  // ForceDecks / generisch: Zeit + eine oder mehrere Kraftspalten
+  const isFD = /ForceDecks/i.test(lines[0]||'');
+  const meta = {device:isFD?'ForceDecks':'CSV', thr:NaN, seg:NaN, mass:NaN, date:'', time:''};
+  let hdr = [], t = [], f = [], fsHint = 0;
   for (const l of lines) {
     const p = sp(l); if (p.length<2) continue;
-    const a=num(p[0]), b=num(p[1]);
-    if (isFinite(a)&&isFinite(b)) { t.push(a); f.push(b); } else if (!t.length) hdr = l;
+    const k=(p[0]||'').trim();
+    if (!t.length) {
+      if (/^(weight|gewicht|body ?mass|körpermasse)/i.test(k)) meta.mass=num(p[1]);
+      if (/^(frequency|frequenz|sampling)/i.test(k)) fsHint=num(p[1])||0;
+      if (/^recording date/i.test(k)) { const d=String(p[1]).split('T'); meta.date=d[0]; meta.time=(d[1]||'').slice(0,8); }
+    }
+    const v=p.map(num);
+    if (isFinite(v[0])&&isFinite(v[1])) {
+      let cols = v.slice(1).map((x,i)=>i+1).filter(i=>isFinite(v[i]));
+      const hl = hdr.map(h=>h.trim().toLowerCase());
+      const ti = hl.findIndex(h=>/^(total|gesamt|sum|fz)/.test(h));
+      const lr = hl.map((h,i)=>/^(left|right|links|rechts|l|r)\b/.test(h)?i:-1).filter(i=>i>0);
+      if (ti>0) cols=[ti]; else if (lr.length>=2) cols=lr; else if (!isFD) cols=[1];
+      t.push(v[0]); f.push(cols.reduce((a,i)=>a+(isFinite(v[i])?v[i]:0),0));
+    } else if (!t.length) hdr = p;
   }
   if (t.length<20) throw new Error('Keine Zeit/Kraft-Spalten gefunden.');
-  const unitN = /\(N\)|\bN\b|newton/i.test(hdr);
-  if (/ms/i.test(hdr) || (t[t.length-1]>200 && (t[1]-t[0])>=1)) t = t.map(x=>x/1000);
-  return [mkTrial(fname, '', '1', t, unitN?f:f.map(x=>x*G), 0, {device:'CSV', thr:NaN, seg:NaN}, [], [], [])];
+  const hs = hdr.join(' ');
+  const unitN = isFD || /\(N\)|\bN\b|newton|left|right/i.test(hs);
+  if (/\(ms\)|\bms\b/i.test(hs) || (t[t.length-1]>200 && (t[1]-t[0])>=1)) t = t.map(x=>x/1000);
+  const tm = fname.match(/Trial\s*(\d+)/i);
+  return [mkTrial(fname, tm?'Trial '+tm[1]:'', '1', t, unitN?f:f.map(x=>x*G), fsHint, meta, [], [], [])];
 }
 let uid = 0;
 function mkTrial(fname, side, rep, t, f, fsHint, meta, dev, params, cols){
@@ -5514,7 +5534,12 @@ function butter(x, fc, fs){
 }
 function analyze(tr){
   const fs=tr.fs, dt=1/fs, n=tr.raw.length, f0=butter(tr.raw, +S.fc, fs);
-  const pre = S.net==='auto' ? f0[0] : (S.net==='manual' ? (+S.preN||0) : 0);
+  const wq=Math.max(5,Math.min(n-1,Math.round(0.3*fs))); let bmu=0,bmn=Infinity,bmx=-Infinity,gmx0=-Infinity;
+  for(let i=0;i<wq;i++){ bmu+=f0[i]; if(f0[i]<bmn) bmn=f0[i]; if(f0[i]>bmx) bmx=f0[i]; } bmu/=wq;
+  for(const v of f0) if(v>gmx0) gmx0=v;
+  let bsd=0; for(let i=0;i<wq;i++) bsd+=(f0[i]-bmu)**2; bsd=Math.sqrt(bsd/wq);
+  const quiet = (bmx-bmn) < 0.05*(gmx0-bmu);
+  const pre = S.net==='auto' ? (quiet?bmu:f0[0]) : (S.net==='manual' ? (+S.preN||0) : 0);
   const f=f0.map(v=>v-pre), raw=tr.raw.map(v=>v-pre);
   const warn=[];
   let gmax=-Infinity; for(const v of f) if(v>gmax) gmax=v;
@@ -5526,9 +5551,12 @@ function analyze(tr){
     if (seg.some(v=>v>gmax*0.1)) { warn.push('Keine ruhige Baseline in den ersten 200 ms – Onset per absoluter Schwelle.'); thr=S.thrN; }
   } else thr = S.thrN;
   let on=f.findIndex(v=>v>=thr); if(on<0) on=0;
-  if (S.net!=='off') on=0;
+  let qthr=0;
+  if (S.net!=='off'){ if(quiet){ qthr=Math.max(S.sdK*bsd, S.thrN); on=f.findIndex(v=>v>=qthr); if(on<0) on=0; thr=qthr; } else on=0; }
   if (S.net==='off' && on===0 && f[0]>thr*2) warn.push('Die Aufnahme beginnt bereits über der Schwelle (F₀ = '+fmtF(f[0])+'). Bei Vorspannung „Wert bei t = 0 abziehen“ wählen.');
-  if (S.net!=='off') warn.push('Vorspannung '+fmtF(pre)+' abgezogen – alle Kraft-, Impuls- und Drehmomentwerte sind Nettowerte, Onset = Aufnahmebeginn.');
+  if (S.net!=='off') warn.push(quiet
+    ? 'Ruhephase erkannt: Baseline (Körpergewicht/Vorspannung) '+fmtF(pre)+' = Ø der ersten 300 ms abgezogen. Onset = erstes Überschreiten von '+fmtF(qthr)+' (max. aus '+S.sdK+' · SD und Schwelle).'
+    : 'Vorspannung '+fmtF(pre)+' (Wert bei t = 0) abgezogen – alle Kraft-, Impuls- und Drehmomentwerte sind Nettowerte, Onset = Aufnahmebeginn.');
   let end=-1, pk=on;
   // Ende: erstes Unterschreiten nach dem Hauptpeak
   let tmpPk=on; for(let i=on;i<n;i++){ if(f[i]>f[tmpPk]) tmpPk=i; if(i>tmpPk && f[i]<thr){ end=i; break; } }
@@ -5592,7 +5620,7 @@ const KIND = {
 };
 const METRICS = [
   ['Kraft'],
-  ['pre','Vorspannung (Wert bei t = 0)','F'],['FmaxGross','Maximalkraft brutto (inkl. Vorspannung)','F'],['Fmax','Maximalkraft netto (gefiltert)','F'],['FmaxRaw','Maximalkraft netto (Rohsignal)','F'],['meanF','Ø Kraft Kontraktion','F'],['best500','Ø Kraft bestes 500-ms-Fenster','F'],
+  ['pre','Vorspannung / Baseline','F'],['FmaxGross','Maximalkraft brutto (inkl. Vorspannung)','F'],['Fmax','Maximalkraft netto (gefiltert)','F'],['FmaxRaw','Maximalkraft netto (Rohsignal)','F'],['meanF','Ø Kraft Kontraktion','F'],['best500','Ø Kraft bestes 500-ms-Fenster','F'],
   ['F50','Kraft bei 50 ms','F'],['F100','Kraft bei 100 ms','F'],['F150','Kraft bei 150 ms','F'],['F200','Kraft bei 200 ms','F'],['F250','Kraft bei 250 ms','F'],['F300','Kraft bei 300 ms','F'],
   ['p100','Kraft 100 ms in % Fmax','p'],['p200','Kraft 200 ms in % Fmax','p'],
   ['Zeit'],
@@ -5619,6 +5647,7 @@ function addTrials(list){
   list.forEach(t=>{
     const p=getPerson(personFromFile(t.file)); t.pkey=p.key; t.tab=tab;
     const sg=t.meta.seg; if(isFinite(sg)&&sg>0) p.lever=sg;
+    if(isFinite(t.meta.mass)&&t.meta.mass>0){ p.mass=t.meta.mass; savePerson(p); }
     const sameLab=trials.filter(x=>x.pkey===t.pkey && x.label===t.label);
     if(sameLab.length && t.time) t.label+=' '+t.time.slice(0,5);
     t.A=analyze(t); trials.push(t);
@@ -5856,7 +5885,7 @@ function draw(){
   for(let t=Math.ceil(x0/xs)*xs;t<=x1+1e-9;t+=xs){ c.strokeStyle=line; c.beginPath(); c.moveTo(X(t),pb); c.lineTo(X(t),pb+4); c.stroke(); c.fillStyle=ink2; c.fillText(fx(t*1000,0)+(Math.abs(t-Math.ceil(x0/xs)*xs)<1e-9?' ms':''),X(t),pb+6); }
   // Zeitfenster
   if($('ckWin').checked){ c.setLineDash([3,4]); c.textBaseline='top';
-    [0,50,100,150,200,250].forEach(ms=>{ const xx=X(ms/1000); if(xx<pl||xx>pr) return; c.strokeStyle=ms?line:gold; c.lineWidth=ms?1:1.5; c.beginPath(); c.moveTo(xx,pt); c.lineTo(xx,pb); c.stroke(); c.fillStyle=ms?ink2:gold; if(W>520||ms%100===0) c.fillText(ms?ms:'Onset',xx,pt-14+12); });
+    [0,50,100,150,200,250].forEach(ms=>{ const xx=X(ms/1000); if(xx<pl||xx>pr) return; c.strokeStyle=ms?line:gold; c.lineWidth=ms?1:1.5; c.beginPath(); c.moveTo(xx,pt); c.lineTo(xx,pb); c.stroke(); c.fillStyle=ms?ink2:gold; const gap=X(0.05)-X(0); if(ms===0 || (gap>=26 && (W>520||ms%100===0))) c.fillText(ms?ms:'Onset',xx,pt-14+12); });
     c.setLineDash([]); c.lineWidth=1; }
   // Fmax-Linie
   c.setLineDash([2,3]); c.strokeStyle=red; c.globalAlpha=.5; c.beginPath(); c.moveTo(pl,Y(yv(A.r.Fmax))); c.lineTo(pr,Y(yv(A.r.Fmax))); c.stroke(); c.globalAlpha=1; c.setLineDash([]);
