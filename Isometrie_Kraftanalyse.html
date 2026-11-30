@@ -142,7 +142,7 @@ details summary{cursor:pointer;font-weight:600}
   <div class="wrap">
     <div>
       <h1>Isometrie Kraft-Zeit-Analyse</h1>
-      <p id="src">Rückenstrecker & Rumpfbeuge · Kinvent- oder Zeit/Kraft-CSV, mehrere Personen gleichzeitig</p>
+      <p id="src">Rückenstrecker, Rumpfbeuge & Isometric Belt Squat · Kinvent- oder Zeit/Kraft-CSV, mehrere Personen gleichzeitig</p>
     </div>
     <div class="acts">
       <button class="btn-p" id="btnImport" type="button">Rückenstrecker importieren</button>
@@ -155,6 +155,7 @@ details summary{cursor:pointer;font-weight:600}
   <nav class="tabs" role="tablist" id="tabs">
     <button class="tab" role="tab" type="button" data-tab="rueck" aria-selected="true">Rückenstrecker<small id="nRueck">0</small></button>
     <button class="tab" role="tab" type="button" data-tab="rumpf" aria-selected="false">Rumpfbeuge<small id="nRumpf">0</small></button>
+    <button class="tab" role="tab" type="button" data-tab="squat" aria-selected="false">Isometric Belt Squat<small id="nSquat">0</small></button>
   </nav>
 </header>
 
@@ -5412,7 +5413,8 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const TABS = {
   rueck:{name:'Rückenstrecker', lever:40, txt:'<b>Rückenstrecker:</b> Drehachse = Hüftgelenk (Trochanter major) bzw. L5/S1 bei fixiertem Becken. Hebelarm = Abstand Drehachse → Mitte des Gurts (Höhe Schulterblatt / BWS), senkrecht zur Zugrichtung gemessen.'},
-  rumpf:{name:'Rumpfbeuge', lever:40, txt:'<b>Rumpfbeuge:</b> Drehachse = Hüftgelenk (Trochanter major) bzw. L5/S1 bei fixiertem Becken. Hebelarm = Abstand Drehachse → Mitte des Gurts (Höhe Sternum / Achsel), senkrecht zur Zugrichtung gemessen.'}
+  rumpf:{name:'Rumpfbeuge', lever:40, txt:'<b>Rumpfbeuge:</b> Drehachse = Hüftgelenk (Trochanter major) bzw. L5/S1 bei fixiertem Becken. Hebelarm = Abstand Drehachse → Mitte des Gurts (Höhe Sternum / Achsel), senkrecht zur Zugrichtung gemessen.'},
+  squat:{name:'Isometric Belt Squat', lever:0, txt:'<b>Isometric Belt Squat:</b> Kraft wirkt über den Hüftgurt vertikal, die Auswertung erfolgt daher über die Kraft (N, N/kg). Ein Hebelarm ist nicht nötig (0 lassen). Für reproduzierbare Messungen Kniewinkel, Gurthöhe und Kettenlänge pro Person dokumentieren und beim Re-Test gleich einstellen.'}
 };
 const DEF = {pp:{}, unit:'N', fc:20, net:'auto', on:'abs', thrN:0.6*G, thrPct:2.5, sdK:5, win:20, roll:50};
 let S = Object.assign({}, DEF);
@@ -5421,7 +5423,7 @@ const save = () => { try { localStorage.setItem('isoKZK', JSON.stringify(S)); } 
 
 let trials = [], cur = null, cmpId = '', cursorT = 0, view = 'contr', speed = 0.25, playing = false, snaps = [];
 let tab = 'rueck', persons = {};
-const TS = { rueck:{trials:[],cur:null,cmpId:'',snaps:[],persons:{}}, rumpf:{trials:[],cur:null,cmpId:'',snaps:[],persons:{}} };
+const TS = { rueck:{trials:[],cur:null,cmpId:'',snaps:[],persons:{}}, rumpf:{trials:[],cur:null,cmpId:'',snaps:[],persons:{}}, squat:{trials:[],cur:null,cmpId:'',snaps:[],persons:{}} };
 function stash(){ Object.assign(TS[tab],{trials,cur,cmpId,snaps,persons}); }
 function unstash(){ ({trials,cur,cmpId,snaps,persons}=TS[tab]); }
 unstash();
@@ -5637,7 +5639,7 @@ function refreshAll(resetAB){
 }
 function renderHead(){
   $('btnImport').textContent=TABS[tab].name+' importieren';
-  $('nRueck').textContent=TS.rueck.trials.length; $('nRumpf').textContent=TS.rumpf.trials.length;
+  $('nRueck').textContent=TS.rueck.trials.length; $('nRumpf').textContent=TS.rumpf.trials.length; $('nSquat').textContent=TS.squat.trials.length;
   const t=cur; $('src').textContent = t ? TABS[tab].name+' · '+Object.keys(persons).length+' Person(en), '+trials.length+' Versuch(e) · '+t.meta.device+(t.meta.date?' · '+t.meta.date:'')+' · '+t.fs+' Hz' : TABS[tab].name+' · noch keine Messung importiert';
 }
 function renderTrials(){
@@ -5648,7 +5650,7 @@ function renderTrials(){
     return `<div class="pg"><span class="pn">${esc(p.name)}</span>`+ts.map(t=>`<span class="chip${t===cur?' on':''}"><span class="sw" style="background:${t.color}"></span><button type="button" data-sel="${t.id}"><b>${esc(t.label)}</b> · ${esc(fmtF(t.A.r.Fmax))}</button><button type="button" class="x" data-del="${t.id}" aria-label="Entfernen">✕</button></span>`).join('')+'</div>';
   }).join('');
 }
-const allTrials = () => [...TS.rueck.trials, ...TS.rumpf.trials];
+const allTrials = () => Object.values(TS).flatMap(x=>x.trials);
 const tname = t => P(t).name+' · '+t.label+(t.tab!==tab?' ('+TABS[t.tab].name+')':'');
 function trialOpts(excl){
   if(!cur) return '';
@@ -5761,7 +5763,7 @@ function renderCmp(){
   }
   $('tblCmp').innerHTML=h+'</tbody>';
   $('cmpHint').textContent = cross
-    ? `Reiterübergreifend: ${TABS[A.tab].name} / ${TABS[B.tab].name}. Das Verhältnis zeigt die Balance zwischen Rumpfbeugern und Rückenstreckern derselben Person, wobei die Rückenstrecker in der Regel deutlich stärker sind.`
+    ? `Reiterübergreifend: ${TABS[A.tab].name} / ${TABS[B.tab].name}. ${[A.tab,B.tab].sort().join()==='rueck,rumpf'?'Das Verhältnis zeigt die Balance zwischen Rumpfbeugern und Rückenstreckern derselben Person, wobei die Rückenstrecker in der Regel deutlich stärker sind.':'Verhältnis der beiden Tests derselben Person (unterschiedliche Testpositionen, Werte nur als Orientierung).'}`
     : (A.pkey===B.pkey ? 'Eigener Test: Δ = Veränderung des aktuellen Versuchs gegenüber dem gewählten Test (z. B. Re-Test).' : 'Anderer Teilnehmer: Δ = aktueller Versuch gegenüber dem Teilnehmer. Für faire Vergleiche „Relativ zur Körpermasse“ aktivieren.');
 }
 const n1=G=>G.length<2?' – Für einen Gruppenvergleich weitere Teilnehmer importieren.':'';
