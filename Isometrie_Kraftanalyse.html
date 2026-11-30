@@ -114,6 +114,10 @@ thead th{font-size:12.5px;color:var(--ink2);font-weight:600;border-bottom:2px so
 tr.grp td{font-family:var(--disp);font-size:16px;font-weight:700;padding-top:14px;border-bottom:1px solid var(--ink);text-align:left}
 td.u{color:var(--ink2);font-size:12.5px;text-align:left}
 .pos{color:var(--green)}
+.rk{display:inline-block;min-width:3.2em;text-align:center;font-weight:700;background:var(--soft);border-radius:3px;padding:0 5px}
+.gbar{position:relative;height:8px;background:var(--soft);border-radius:4px;min-width:90px}
+.gbar i{position:absolute;top:-3px;width:4px;height:14px;border-radius:2px;background:var(--red);transform:translateX(-2px)}
+.gbar b{position:absolute;top:0;bottom:0;width:2px;background:var(--ink2)}
 .neg{color:var(--red)}
 .form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px}
 .form label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--ink2);font-weight:500}
@@ -273,13 +277,14 @@ details summary{cursor:pointer;font-weight:600}
   </section>
   <div class="cols">
     <section class="card">
-      <h2>Seitenvergleich & Asymmetrie</h2>
+      <h2>Vergleich</h2>
       <div class="form" style="margin-bottom:10px">
-        <label>Versuch A<select id="sA"></select></label>
-        <label>Versuch B<select id="sB"></select></label>
+        <label>Aktueller Versuch<input id="cmpA" type="text" readonly></label>
+        <label>Vergleichen mit<select id="sB"></select></label>
       </div>
-      <div class="scroll"><table id="tblAsym"></table></div>
-      <p class="hint">Asymmetrie = (B − A) / max(A, B) · 100. LSI = schwächere / stärkere Seite · 100. Werte über 10–15 % gelten meist als auffällig.</p>
+      <label class="ck" style="margin:0 0 8px"><input type="checkbox" id="ckRel"> Relativ zur Körpermasse (pro kg)</label>
+      <div class="scroll"><table id="tblCmp"></table></div>
+      <p class="hint" id="cmpHint"></p>
     </section>
     <section class="card">
       <h2>Festgehaltene Cursor-Werte</h2>
@@ -5420,7 +5425,7 @@ const TS = { rueck:{trials:[],cur:null,cmpId:'',snaps:[],persons:{}}, rumpf:{tri
 function stash(){ Object.assign(TS[tab],{trials,cur,cmpId,snaps,persons}); }
 function unstash(){ ({trials,cur,cmpId,snaps,persons}=TS[tab]); }
 unstash();
-const P = t => (t && persons[t.pkey]) || {name:'–', mass:75, lever:TABS[tab].lever, angle:90};
+const P = t => (t && (TS[t.tab||tab].persons[t.pkey]||persons[t.pkey])) || {name:'–', mass:75, lever:TABS[tab].lever, angle:90};
 function personFromFile(fn){
   const b=fn.replace(/\.(csv|txt)$/i,'').replace(/^[0-9a-f]{8}-/i,'');
   const m=b.match(/_([^_]+)_\d{1,2}[A-Z][a-z]{2}\d{2}_/);
@@ -5610,14 +5615,13 @@ function addTrials(list){
   if(!list[0].sample && trials.some(t=>t.sample)){ trials=trials.filter(t=>!t.sample); Object.keys(persons).forEach(k=>{ if(!trials.some(t=>t.pkey===k)) delete persons[k]; }); if(cur&&cur.sample) cur=null; snaps=[]; }
   const th=list[0].meta.thr; if(isFinite(th)&&th>0&&S.on==='abs'){ S.thrN=th*G; }
   list.forEach(t=>{
-    const p=getPerson(personFromFile(t.file)); t.pkey=p.key;
+    const p=getPerson(personFromFile(t.file)); t.pkey=p.key; t.tab=tab;
     const sg=t.meta.seg; if(isFinite(sg)&&sg>0) p.lever=sg;
     const sameLab=trials.filter(x=>x.pkey===t.pkey && x.label===t.label);
     if(sameLab.length && t.time) t.label+=' '+t.time.slice(0,5);
     t.A=analyze(t); trials.push(t);
   });
-  cur=list[0];
-  const other=trials.find(t=>t!==cur && t.pkey===cur.pkey); cmpId=other?other.id:'';
+  cur=list[0]; cmpId='';
   cursorT=cur.A.tOn + cur.A.r.tPk;
   refreshAll(true);
 }
@@ -5629,7 +5633,7 @@ function switchTab(k){
 }
 function reanalyze(){ stash(); Object.values(TS).forEach(x=>x.trials.forEach(t=>t.A=analyze(t))); save(); refreshAll(false); }
 function refreshAll(resetAB){
-  stash(); renderHead(); renderTrials(); fillSelects(resetAB); renderSettings(); renderKpis(); renderResults(); renderAsym(); renderAll(); renderDev(); renderSnaps(); syncScrub(); draw(); renderLive();
+  stash(); renderHead(); renderTrials(); fillSelects(resetAB); renderSettings(); renderKpis(); renderResults(); renderCmp(); renderAll(); renderDev(); renderSnaps(); syncScrub(); draw(); renderLive();
 }
 function renderHead(){
   $('btnImport').textContent=TABS[tab].name+' importieren';
@@ -5644,15 +5648,22 @@ function renderTrials(){
     return `<div class="pg"><span class="pn">${esc(p.name)}</span>`+ts.map(t=>`<span class="chip${t===cur?' on':''}"><span class="sw" style="background:${t.color}"></span><button type="button" data-sel="${t.id}"><b>${esc(t.label)}</b> · ${esc(fmtF(t.A.r.Fmax))}</button><button type="button" class="x" data-del="${t.id}" aria-label="Entfernen">✕</button></span>`).join('')+'</div>';
   }).join('');
 }
+const allTrials = () => [...TS.rueck.trials, ...TS.rumpf.trials];
+const tname = t => P(t).name+' · '+t.label+(t.tab!==tab?' ('+TABS[t.tab].name+')':'');
+function trialOpts(excl){
+  if(!cur) return '';
+  const own=allTrials().filter(t=>t!==excl && t.pkey===cur.pkey), oth=allTrials().filter(t=>t!==excl && t.pkey!==cur.pkey && t.tab===tab);
+  const o=a=>a.map(t=>`<option value="${t.id}">${esc(tname(t))}</option>`).join('');
+  return (own.length?`<optgroup label="Eigene Tests – ${esc(P(cur).name)}">${o(own)}</optgroup>`:'')+(oth.length?`<optgroup label="Andere Teilnehmer – ${esc(TABS[tab].name)}">${o(oth)}</optgroup>`:'');
+}
 function fillSelects(reset){
-  const opts=trials.map(t=>`<option value="${t.id}">${esc(P(t).name)} · ${esc(t.label)}</option>`).join('');
   $('sPerson').innerHTML=Object.values(persons).map(p=>`<option value="${esc(p.key)}">${esc(p.name)}</option>`).join('')||'<option>–</option>'; if(cur) $('sPerson').value=cur.pkey;
-  $('sCmp').innerHTML='<option value="">Keine</option>'+opts; $('sCmp').value=cmpId;
-  const a=$('sA').value, b=$('sB').value;
-  $('sA').innerHTML=opts; $('sB').innerHTML=opts;
-  const own=trials.filter(t=>cur&&t.pkey===cur.pkey);
-  if(!reset && trials.some(t=>t.id===a)) $('sA').value=a; else { const l=own.find(t=>/links/i.test(t.side))||own[0]; if(l) $('sA').value=l.id; }
-  if(!reset && trials.some(t=>t.id===b)) $('sB').value=b; else { const r=own.find(t=>/rechts/i.test(t.side)) || own.find(t=>t.id!==$('sA').value) || trials.find(t=>t.id!==$('sA').value); if(r) $('sB').value=r.id; }
+  $('sCmp').innerHTML='<option value="">Keine</option>'+trialOpts(cur); $('sCmp').value=allTrials().some(t=>t.id===cmpId&&t!==cur)?cmpId:''; cmpId=$('sCmp').value;
+  $('lgCmp').hidden=!cmpId;
+  const b=$('sB').value, np=new Set(trials.map(t=>t.pkey)).size;
+  $('sB').innerHTML=`<option value="grp">Gruppe ${esc(TABS[tab].name)}: Ø aller Teilnehmer (n = ${np})</option>`+trialOpts(cur);
+  $('sB').value=(b && [...$('sB').options].some(o=>o.value===b) && b!==(cur&&cur.id))?b:'grp';
+  $('cmpA').value=cur?tname(cur):'–';
 }
 function renderSettings(){
   const pp=P(cur); ['sName','sMass','sLever','sAngle','btnLeverAll'].forEach(id=>$(id).disabled=!cur);
@@ -5715,19 +5726,45 @@ function renderResults(){
   }
   $('tblRes').innerHTML=h+'</tbody>';
 }
-const ASYM = [['pre','Vorspannung','F'],['Fmax','Maximalkraft netto','F'],['FmaxGross','Maximalkraft brutto','F'],['F100','Kraft bei 100 ms','F'],['F200','Kraft bei 200 ms','F'],['pkRfd','Peak-RFD','R'],['R0_50','RFD 0–50 ms','R'],['R0_100','RFD 0–100 ms','R'],['R0_200','RFD 0–200 ms','R'],['R2080','RFD 20–80 %','R'],['I200','Impuls 0–200 ms','I'],['tPk','Zeit bis Fmax','s']];
-function renderAsym(){
-  const A=trials.find(t=>t.id===$('sA').value), B=trials.find(t=>t.id===$('sB').value);
-  if(!A||!B||A===B){ $('tblAsym').innerHTML='<tr><td>Zwei verschiedene Versuche wählen (z. B. Links/Rechts).</td></tr>'; return; }
-  const nm=t=>(A.pkey===B.pkey?'':P(t).name+' ')+t.label;
-  let h=`<thead><tr><th>Parameter</th><th>${esc(nm(A))}</th><th>${esc(nm(B))}</th><th>Asym.</th><th>LSI</th></tr></thead><tbody>`;
-  for(const m of ASYM){
-    const K=KIND[m[2]], a=val(A.A.r,m,P(A)), b=val(B.A.r,m,P(B)), as=(b-a)/Math.max(Math.abs(a),Math.abs(b))*100, lsi=Math.min(a,b)/Math.max(a,b)*100;
-    const cls=Math.abs(as)>15?'neg':(Math.abs(as)<=10?'pos':'');
-    h+=`<tr><td>${m[1]} <span class="u">${K.u()}</span></td><td>${fx(a,K.d())}</td><td>${fx(b,K.d())}</td><td class="${cls}">${as>0?'+':''}${fx(as,1)} %</td><td>${fx(lsi,0)} %</td></tr>`;
+const CMP = [['pre','Vorspannung','F',0],['Fmax','Maximalkraft netto','F',1],['FmaxGross','Maximalkraft brutto','F',1],['Fmax','Max. Drehmoment','M',1],['F100','Kraft bei 100 ms','F',1],['F200','Kraft bei 200 ms','F',1],['pkRfd','Peak-RFD','R',1],['R0_50','RFD 0–50 ms','R',1],['R0_100','RFD 0–100 ms','R',1],['R0_200','RFD 0–200 ms','R',1],['R2080','RFD 20–80 % Fmax','R',1],['pkRfd','Peak-RTD','RT',1],['I200','Impuls 0–200 ms','I',1],['tPk','Zeit bis Fmax','s',-1],['p100','Kraft 100 ms in % Fmax','p',1]];
+function cval(t,m,rel){ const K=KIND[m[2]], p=P(t), v=t.A.r[m[0]]; if(/^(M|RT)$/.test(m[2]) && !(L(p)>0)) return NaN; return rel&&K.rel ? K.rel(v,p) : K.v(v,p); }
+function cunit(m,rel){ const K=KIND[m[2]]; return rel&&K.rel?K.ru:K.u(); }
+function cdec(m,rel){ const K=KIND[m[2]]; return rel&&K.rel?K.rd:K.d(); }
+function renderCmp(){
+  const A=cur, rel=$('ckRel').checked;
+  if(!A){ $('tblCmp').innerHTML='<tr><td class="u">Noch keine Messung.</td></tr>'; $('cmpHint').textContent=''; return; }
+  const bv=$('sB').value;
+  if(bv==='grp'){
+    const best={}; trials.forEach(t=>{ if(!best[t.pkey]||t.A.r.Fmax>best[t.pkey].A.r.Fmax) best[t.pkey]=t; });
+    best[A.pkey]=A; const G=Object.values(best);
+    let h=`<thead><tr><th>Parameter</th><th>${esc(P(A).name)}</th><th>Gruppe Ø</th><th>SD</th><th>Δ zu Ø</th><th>Min–Max</th><th>Rang</th></tr></thead><tbody>`;
+    for(const m of CMP){
+      const a=cval(A,m,rel); if(!isFinite(a)) continue;
+      const vs=G.map(t=>cval(t,m,rel)).filter(isFinite); const n=vs.length, mu=vs.reduce((x,y)=>x+y,0)/n, sd=n>1?Math.sqrt(vs.reduce((x,y)=>x+(y-mu)**2,0)/(n-1)):NaN;
+      const mn=Math.min(...vs), mx=Math.max(...vs), d=(a-mu)/Math.abs(mu)*100, good=m[3]===0?0:(m[3]>0?d:-d);
+      const rk=m[3]===0?'–':(1+vs.filter(v=>m[3]>0?v>a:v<a).length)+'/'+n;
+      const pos=mx>mn?Math.max(0,Math.min(100,(a-mn)/(mx-mn)*100)):50, mp=mx>mn?(mu-mn)/(mx-mn)*100:50;
+      h+=`<tr><td>${m[1]} <span class="u">${cunit(m,rel)}</span></td><td><b>${fx(a,cdec(m,rel))}</b></td><td>${fx(mu,cdec(m,rel))}</td><td>${fx(sd,cdec(m,rel))}</td><td class="${good>5?'pos':good<-5?'neg':''}">${d>0?'+':''}${fx(d,1)} %</td><td><div class="gbar" title="${fx(mn,cdec(m,rel))} – ${fx(mx,cdec(m,rel))}"><b style="left:${mp}%"></b><i style="left:${pos}%"></i></div></td><td><span class="rk">${rk}</span></td></tr>`;
+    }
+    $('tblCmp').innerHTML=h+'</tbody>';
+    $('cmpHint').textContent=`Gruppe = bester Versuch (Fmax netto) jeder anderen Person im Reiter ${TABS[tab].name} plus der aktuelle Versuch von ${P(A).name}. Balken: Spannweite Min–Max, Strich = Gruppen-Ø, rot = aktueller Versuch. Grün/rot = mehr als 5 % besser/schlechter als der Ø${n1(G)}.`;
+    return;
   }
-  $('tblAsym').innerHTML=h+'</tbody>';
+  const B=allTrials().find(t=>t.id===bv);
+  if(!B){ $('tblCmp').innerHTML=''; return; }
+  const cross=B.tab!==A.tab;
+  let h=`<thead><tr><th>Parameter</th><th>${esc(tname(A))}</th><th>${esc(tname(B))}</th><th>Δ</th><th>${cross?'Verhältnis':'A / B'}</th></tr></thead><tbody>`;
+  for(const m of CMP){
+    const a=cval(A,m,rel), b=cval(B,m,rel); if(!isFinite(a)&&!isFinite(b)) continue;
+    const d=(a-b)/Math.abs(b)*100, good=m[3]===0?0:(m[3]>0?d:-d);
+    h+=`<tr><td>${m[1]} <span class="u">${cunit(m,rel)}</span></td><td><b>${fx(a,cdec(m,rel))}</b></td><td>${fx(b,cdec(m,rel))}</td><td class="${cross?'':good>5?'pos':good<-5?'neg':''}">${d>0?'+':''}${fx(d,1)} %</td><td>${fx(a/b,2)}</td></tr>`;
+  }
+  $('tblCmp').innerHTML=h+'</tbody>';
+  $('cmpHint').textContent = cross
+    ? `Reiterübergreifend: ${TABS[A.tab].name} / ${TABS[B.tab].name}. Das Verhältnis zeigt die Balance zwischen Rumpfbeugern und Rückenstreckern derselben Person, wobei die Rückenstrecker in der Regel deutlich stärker sind.`
+    : (A.pkey===B.pkey ? 'Eigener Test: Δ = Veränderung des aktuellen Versuchs gegenüber dem gewählten Test (z. B. Re-Test).' : 'Anderer Teilnehmer: Δ = aktueller Versuch gegenüber dem Teilnehmer. Für faire Vergleiche „Relativ zur Körpermasse“ aktivieren.');
 }
+const n1=G=>G.length<2?' – Für einen Gruppenvergleich weitere Teilnehmer importieren.':'';
 function renderAll(){
   if(!trials.length){ $('tblAll').innerHTML='<tr><td class="u">Noch keine Versuche in diesem Reiter.</td></tr>'; return; }
   const anyM=Object.values(persons).some(p=>L(p)>0);
@@ -5802,9 +5839,9 @@ function draw(){
   const yv=v=> torque? v*L() : cv(v);
   const yu= torque?'Nm':uF();
   const [x0,x1]=xRange();
-  const cmp=trials.find(t=>t.id===cmpId && t!==cur);
-  let ymax=A.r.Fmax; if(cmp) ymax=Math.max(ymax,cmp.A.r.Fmax); if($('ckRaw').checked) ymax=Math.max(ymax,A.r.FmaxRaw);
-  ymax=yv(ymax)*1.1||1;
+  const cmp=allTrials().find(t=>t.id===cmpId && t!==cur);
+  let ymax=yv(A.r.Fmax); if(cmp) ymax=Math.max(ymax,torque?cmp.A.r.Fmax*L(P(cmp)):cv(cmp.A.r.Fmax)); if($('ckRaw').checked) ymax=Math.max(ymax,yv(A.r.FmaxRaw));
+  ymax=ymax*1.1||1;
   let ymin=0; { const [a,b]=[Math.max(0,Math.floor((x0+A.tOn)*cur.fs)),Math.min(cur.raw.length-1,Math.ceil((x1+A.tOn)*cur.fs))]; for(let i=a;i<=b;i++){ const v=yv(Math.min(A.f[i],$('ckRaw').checked?A.raw[i]:Infinity)); if(v<ymin) ymin=v; } ymin*=1.08; }
   const pl=PAD.l, pr=W-PAD.r, pt=PAD.t, pb=H-PAD.b;
   const X=t=>pl+(t-x0)/(x1-x0)*(pr-pl), Y=v=>pb-((v-ymin)/(ymax-ymin))*(pb-pt);
@@ -5823,7 +5860,7 @@ function draw(){
   c.setLineDash([2,3]); c.strokeStyle=red; c.globalAlpha=.5; c.beginPath(); c.moveTo(pl,Y(yv(A.r.Fmax))); c.lineTo(pr,Y(yv(A.r.Fmax))); c.stroke(); c.globalAlpha=1; c.setLineDash([]);
   c.save(); c.beginPath(); c.rect(pl,pt-4,pr-pl,pb-pt+4); c.clip();
   const ci=idxAt(cur,cursorT);
-  const path=(arr,tr,a,b)=>{ const on=tr.A.tOn; c.beginPath(); let st=false; const i0=Math.max(0,Math.floor((x0+on)*tr.fs)-1), i1=Math.min(arr.length-1,Math.ceil((x1+on)*tr.fs)+1); for(let i=Math.max(i0,a);i<=Math.min(i1,b);i++){ const xx=X(tr.t[i]-on), yy=Y(yv(arr[i])); if(!st){c.moveTo(xx,yy);st=true;} else c.lineTo(xx,yy);} return st; };
+  const path=(arr,tr,a,b)=>{ const on=tr.A.tOn; c.beginPath(); let st=false; const i0=Math.max(0,Math.floor((x0+on)*tr.fs)-1), i1=Math.min(arr.length-1,Math.ceil((x1+on)*tr.fs)+1); for(let i=Math.max(i0,a);i<=Math.min(i1,b);i++){ const xx=X(tr.t[i]-on), yy=Y(torque?arr[i]*L(P(tr)):cv(arr[i])); if(!st){c.moveTo(xx,yy);st=true;} else c.lineTo(xx,yy);} return st; };
   if(cmp){ c.setLineDash([6,4]); c.strokeStyle=grey; c.lineWidth=1.6; path(cmp.A.f,cmp,0,cmp.raw.length-1); c.stroke(); c.setLineDash([]); }
   if($('ckRaw').checked){ c.strokeStyle=grey; c.globalAlpha=.45; c.lineWidth=1; path(A.raw,cur,0,cur.raw.length-1); c.stroke(); c.globalAlpha=1; }
   // Impulsfläche bis Cursor
@@ -5911,7 +5948,7 @@ $('sNet').addEventListener('change',e=>{ S.net=e.target.value; if(S.net==='manua
 $('sPre').addEventListener('change',e=>{ const v=+e.target.value; S.preN=S.unit==='kg'?v*G:v; reanalyze(); });
 $('sThr').addEventListener('change',e=>{ const v=+e.target.value; if(S.on==='abs') S.thrN=S.unit==='kg'?v*G:v; else if(S.on==='rel') S.thrPct=v; else S.sdK=v; reanalyze(); });
 $('sCmp').onchange=e=>{ cmpId=e.target.value; $('lgCmp').hidden=!cmpId; draw(); };
-$('sA').onchange=renderAsym; $('sB').onchange=renderAsym;
+$('sB').onchange=renderCmp; $('ckRel').onchange=renderCmp;
 
 /* ---------- Import ---------- */
 function readFiles(files){
