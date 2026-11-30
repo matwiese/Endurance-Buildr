@@ -16,7 +16,7 @@
 :root{color-scheme:light dark;
   --bg:light-dark(#EDEFF2,#0E1216);--card:light-dark(#FFFFFF,#161C22);--ink:light-dark(#12161B,#E9EDF1);--ink2:light-dark(#4A555F,#9AA6B2);
   --line:light-dark(#D5DAE0,#2A333C);--soft:light-dark(#F3F5F7,#1C232A);
-  --red:light-dark(#D8232A,#FF5A5F);--navy:light-dark(#1B3A5C,#7FB0E6);--gold:light-dark(#C98A04,#F0B43A);--green:light-dark(#2E7D4F,#5FC88A);--grey:light-dark(#8B97A3,#6C7884);
+  --red:light-dark(#D8232A,#FF5A5F);--navy:light-dark(#1B3A5C,#7FB0E6);--gold:light-dark(#C98A04,#F0B43A);--green:light-dark(#2E7D4F,#5FC88A);--grey:light-dark(#8B97A3,#6C7884);--chL:light-dark(#2E7D4F,#5FC88A);--chR:light-dark(#7A3E9D,#C28BE0);
   --disp:"Barlow Condensed","Arial Narrow",Arial,sans-serif;--body:"Inter",system-ui,-apple-system,"Segoe UI",Arial,sans-serif}
 :root[data-theme=light]{color-scheme:light}
 :root[data-theme=dark]{color-scheme:dark}
@@ -93,6 +93,8 @@ label.ck{display:inline-flex;gap:6px;align-items:center;white-space:nowrap;margi
 .lv .big{grid-column:1/-1}
 .lv .big b{font-size:40px;color:var(--red)}
 .lv .rfd b{color:var(--navy)}
+.lv .chl b{color:var(--chL)}
+.lv .chr b{color:var(--chR)}
 .bar{height:6px;background:var(--soft);border-radius:3px;margin-top:5px;overflow:hidden}
 .bar i{display:block;height:100%;background:var(--red)}
 .snap{margin-top:10px;width:100%}
@@ -171,6 +173,8 @@ details summary{cursor:pointer;font-weight:600}
           <span><i style="background:var(--red)"></i>Kraft (gefiltert)</span>
           <span><i style="background:var(--grey);opacity:.6"></i>Rohsignal</span>
           <span><i style="background:var(--navy)"></i>RFD gleitend</span>
+          <span id="lgL" hidden><i style="background:var(--chL)"></i>Links</span>
+          <span id="lgR" hidden><i style="background:var(--chR)"></i>Rechts</span>
           <span id="lgCmp" hidden><i style="background:var(--grey)"></i>Vergleich</span>
         </div>
       </div>
@@ -197,6 +201,11 @@ details summary{cursor:pointer;font-weight:600}
           <button type="button" data-s="0.1">0,1×</button>
           <button type="button" data-s="0.25" aria-pressed="true">0,25×</button>
           <button type="button" data-s="1">1×</button>
+        </span>
+        <span id="chBox" hidden style="display:inline-flex;flex-wrap:wrap;gap:4px;align-items:center;border:1px solid var(--line);border-radius:3px;padding:2px 8px;background:var(--card)">Kurven
+          <label class="ck"><input type="checkbox" id="ckTot" checked> Gesamt</label>
+          <label class="ck" style="color:var(--chL)"><input type="checkbox" id="ckL" checked> Links</label>
+          <label class="ck" style="color:var(--chR)"><input type="checkbox" id="ckR" checked> Rechts</label>
         </span>
         <label class="ck"><input type="checkbox" id="ckRaw" checked> Rohsignal</label>
         <label class="ck"><input type="checkbox" id="ckWin" checked> Zeitfenster</label>
@@ -5484,7 +5493,7 @@ function parseFile(text, fname){
   // ForceDecks / generisch: Zeit + eine oder mehrere Kraftspalten
   const isFD = /ForceDecks/i.test(lines[0]||'');
   const meta = {device:isFD?'ForceDecks':'CSV', thr:NaN, seg:NaN, mass:NaN, date:'', time:''};
-  let hdr = [], t = [], f = [], fsHint = 0;
+  let hdr = [], t = [], f = [], fsHint = 0, chv = [], chn = [];
   for (const l of lines) {
     const p = sp(l); if (p.length<2) continue;
     const k=(p[0]||'').trim();
@@ -5500,6 +5509,7 @@ function parseFile(text, fname){
       const ti = hl.findIndex(h=>/^(total|gesamt|sum|fz)/.test(h));
       const lr = hl.map((h,i)=>/^(left|right|links|rechts|l|r)\b/.test(h)?i:-1).filter(i=>i>0);
       if (ti>0) cols=[ti]; else if (lr.length>=2) cols=lr; else if (!isFD) cols=[1];
+      if (lr.length>=2) lr.slice(0,2).forEach((ci,k)=>{ (chv[k]=chv[k]||[]).push(isFinite(v[ci])?v[ci]:0); chn[k]=/^(right|rechts|r)\b/.test(hl[ci])?'Rechts':'Links'; });
       t.push(v[0]); f.push(cols.reduce((a,i)=>a+(isFinite(v[i])?v[i]:0),0));
     } else if (!t.length) hdr = p;
   }
@@ -5508,7 +5518,9 @@ function parseFile(text, fname){
   const unitN = isFD || /\(N\)|\bN\b|newton|left|right/i.test(hs);
   if (/\(ms\)|\bms\b/i.test(hs) || (t[t.length-1]>200 && (t[1]-t[0])>=1)) t = t.map(x=>x/1000);
   const tm = fname.match(/Trial\s*(\d+)/i);
-  return [mkTrial(fname, tm?'Trial '+tm[1]:'', '1', t, unitN?f:f.map(x=>x*G), fsHint, meta, [], [], [])];
+  const tr0 = mkTrial(fname, tm?'Trial '+tm[1]:'', '1', t, unitN?f:f.map(x=>x*G), fsHint, meta, [], [], []);
+  if (chv.length===2 && chv[0].length===t.length) tr0.ch = chv.map((d,k)=>({name:chn[k], data:unitN?d:d.map(x=>x*G)}));
+  return [tr0];
 }
 let uid = 0;
 function mkTrial(fname, side, rep, t, f, fsHint, meta, dev, params, cols){
@@ -5599,7 +5611,18 @@ function analyze(tr){
   r.Rmax=tPk>0?(Fpk-F0)/tPk:NaN; r.Rmean=r.Rmax;
   r.Rrel=(f[end]-Fpk)/((end-pk)*dt||1); r.RrelPk=rlxMin;
   r.p100=r.F100/Fpk*100; r.p200=r.F200/Fpk*100; r.rfdIdx=r.R0_100/Fpk;
-  return {f,raw,pre,d,slide,roll,imp,runMax,runMaxI,runRfd,runRfdI,cumF,on,end,pk,thr,fs,dt,tOn,r,warn,c20,c80,w,wr,n};
+  let ch=null;
+  if(tr.ch){
+    const autoTot = quiet?bmu:f0[0];
+    ch=tr.ch.map(c=>{ const g0=butter(c.data,+S.fc,fs); let m0=0; for(let i=0;i<wq;i++) m0+=g0[i]; m0/=wq; const auto=quiet?m0:g0[0];
+      const cp = S.net==='auto'?auto : S.net==='manual' ? (autoTot? pre*auto/autoTot : 0) : 0;
+      const g=g0.map(v=>v-cp); let mx=-Infinity; for(let i=on;i<=end;i++) if(g[i]>mx) mx=g[i];
+      return {name:c.name, f:g, pre:cp, Fmax:mx, atPk:g[pk]}; });
+    const Li=ch.findIndex(c=>c.name==='Links'), Ri=ch.findIndex(c=>c.name==='Rechts');
+    const cl=ch[Li<0?0:Li], cr=ch[Ri<0?1:Ri], sum=cl.atPk+cr.atPk;
+    r.FmaxL=cl.Fmax; r.FmaxR=cr.Fmax; r.preL=cl.pre; r.preR=cr.pre; r.shareL=cl.atPk/sum*100; r.shareR=cr.atPk/sum*100; r.asymLR=(cr.atPk-cl.atPk)/Math.max(cl.atPk,cr.atPk)*100;
+  }
+  return {ch,f,raw,pre,d,slide,roll,imp,runMax,runMaxI,runRfd,runRfdI,cumF,on,end,pk,thr,fs,dt,tOn,r,warn,c20,c80,w,wr,n};
 }
 
 /* ---------- Format ---------- */
@@ -5629,6 +5652,8 @@ const METRICS = [
   ['pkRfd','Peak-RFD (gleitendes Fenster)','R'],['R0_50','RFD 0–50 ms','R'],['R0_100','RFD 0–100 ms','R'],['R0_150','RFD 0–150 ms','R'],['R0_200','RFD 0–200 ms','R'],['R0_250','RFD 0–250 ms','R'],['R0_300','RFD 0–300 ms','R'],
   ['R50_100','RFD 50–100 ms','R'],['R100_150','RFD 100–150 ms','R'],['R150_200','RFD 150–200 ms','R'],['R200_250','RFD 200–250 ms','R'],
   ['R2080','RFD 20–80 % Fmax','R'],['R1090','RFD 10–90 % Fmax','R'],['Rmax','Ø RFD bis Fmax','R'],['rfdIdx','RFD 0–100 / Fmax','x'],
+  ['Seitenverteilung'],
+  ['preL','Baseline links','F'],['preR','Baseline rechts','F'],['FmaxL','Fmax links (netto)','F'],['FmaxR','Fmax rechts (netto)','F'],['shareL','Anteil links bei Fmax gesamt','p'],['shareR','Anteil rechts bei Fmax gesamt','p'],['asymLR','Asymmetrie bei Fmax (R − L) / max','p'],
   ['Relaxation'],
   ['Rrel','Ø RFD vom Maximum (Relaxation)','R'],['RrelPk','Peak-Relaxationsrate','R'],
   ['Impuls'],
@@ -5709,6 +5734,7 @@ function renderSettings(){
   drawLever();
   $('warn').innerHTML=cur?cur.A.warn.map(w=>`<div class="warn">${esc(w)}</div>`).join(''):'';
   $('chartTitle').textContent = cur ? TABS[tab].name+' · '+pp.name+' · '+cur.label : TABS[tab].name;
+  { const hc=!!(cur&&cur.A.ch); $('chBox').hidden=$('lgL').hidden=$('lgR').hidden=!hc; }
   $('ckTorque').disabled = !(L()>0); if(!(L()>0)) $('ckTorque').checked=false;
 }
 function drawLever(){
@@ -5734,7 +5760,7 @@ function renderKpis(){
   if(!cur){ $('kpis').innerHTML=''; return; }
   const r=cur.A.r, l=L()>0, m=MS();
   const k=[
-    [S.net!=='off'?'Maximalkraft netto':'Maximalkraft', fx(cv(r.Fmax),S.unit==='kg'?2:0), uF(), (m?fx(r.Fmax/m,2)+' N/kg':'')+(S.net!=='off'?' · Vorsp. '+fmtF(r.pre):''),''],
+    [S.net!=='off'?'Maximalkraft netto':'Maximalkraft', fx(cv(r.Fmax),S.unit==='kg'?2:0), uF(), (m?fx(r.Fmax/m,2)+' N/kg':'')+(cur.A.ch?' · L '+fx(r.shareL,0)+' % / R '+fx(r.shareR,0)+' %':(S.net!=='off'?' · Vorsp. '+fmtF(r.pre):'')),''],
     l?['Max. Drehmoment', fx(r.Fmax*L(),1), 'Nm', m?fx(r.Fmax*L()/m,2)+' Nm/kg':'','g']:null,
     ['Peak-RFD', fx(cv(r.pkRfd),0), uF()+'/s', 'nach '+fx(r.tPkRfd*1000,0)+' ms','n'],
     ['RFD 0–100 ms', fx(cv(r.R0_100),0), uF()+'/s', fx(r.p100,0)+' % Fmax bei 100 ms','n'],
@@ -5750,7 +5776,7 @@ function renderResults(){
   let h=`<thead><tr><th>Parameter</th><th>Wert</th><th></th>${rel?'<th>relativ</th><th></th>':''}</tr></thead><tbody>`;
   let skip=false;
   for(const m of METRICS){
-    if(m.length===1){ skip = (m[0]==='Drehmoment' && !hasM); if(!skip) h+=`<tr class="grp"><td colspan="${rel?5:3}">${m[0]}${m[0]==='Drehmoment'?' (Hebelarm '+fx(L()*100,1)+' cm)':''}${m[0]==='Kraft'&&S.net!=='off'?' – netto, Vorspannung abgezogen':''}</td></tr>`; continue; }
+    if(m.length===1){ skip = (m[0]==='Drehmoment' && !hasM) || (m[0]==='Seitenverteilung' && !cur.A.ch); if(!skip) h+=`<tr class="grp"><td colspan="${rel?5:3}">${m[0]}${m[0]==='Drehmoment'?' (Hebelarm '+fx(L()*100,1)+' cm)':''}${m[0]==='Kraft'&&S.net!=='off'?' – netto, Vorspannung abgezogen':''}</td></tr>`; continue; }
     if(skip) continue;
     const K=KIND[m[2]], v=val(r,m);
     h+=`<tr><td>${m[1]}</td><td>${fx(v,K.d())}</td><td class="u">${K.u()}</td>${rel?`<td>${K.rel?fx(K.rel(r[m[0]]),K.rd):''}</td><td class="u">${K.rel?K.ru:''}</td>`:''}</tr>`;
@@ -5834,6 +5860,8 @@ function renderLive(){
     ['big','Kraft F(t)', fx(cv(F),S.unit==='kg'?2:1), uF(), `<div class="bar"><i style="width:${Math.max(0,Math.min(100,F/A.r.Fmax*100))}%"></i></div>`],
     ['','Zeit ab Onset', fx(rel*1000,0), 'ms'],
     S.net!=='off'?['','Brutto-Kraft', fx(cv(F+A.pre),S.unit==='kg'?2:1), uF()]:null,
+    A.ch?['chl','Links', fx(cv(A.ch[0].f[i]),S.unit==='kg'?2:1), uF()+' · '+fx(A.ch[0].f[i]/(A.ch[0].f[i]+A.ch[1].f[i])*100,0)+' %']:null,
+    A.ch?['chr','Rechts', fx(cv(A.ch[1].f[i]),S.unit==='kg'?2:1), uF()+' · '+fx(A.ch[1].f[i]/(A.ch[0].f[i]+A.ch[1].f[i])*100,0)+' %']:null,
     hasM?['','Drehmoment', fx(F*L(),1), 'Nm']:['','% Fmax', fx(F/A.r.Fmax*100,0), '%'],
     ['rfd','RFD rolling '+S.roll+' ms', fx(cv(A.roll[i]),0), uF()+'/s'],
     ['rfd','RFD momentan', fx(cv(A.d[i]),0), uF()+'/s'],
@@ -5871,9 +5899,10 @@ function draw(){
   const yu= torque?'Nm':uF();
   const [x0,x1]=xRange();
   const cmp=allTrials().find(t=>t.id===cmpId && t!==cur);
-  let ymax=yv(A.r.Fmax); if(cmp) ymax=Math.max(ymax,torque?cmp.A.r.Fmax*L(P(cmp)):cv(cmp.A.r.Fmax)); if($('ckRaw').checked) ymax=Math.max(ymax,yv(A.r.FmaxRaw));
+  const showT=!A.ch||$('ckTot').checked;
+  let ymax=showT?yv(A.r.Fmax):0; if(A.ch) A.ch.forEach((q,k)=>{ if([$('ckL').checked,$('ckR').checked][k]) ymax=Math.max(ymax,yv(q.Fmax)); }); if(!ymax) ymax=yv(A.r.Fmax); if(cmp) ymax=Math.max(ymax,torque?cmp.A.r.Fmax*L(P(cmp)):cv(cmp.A.r.Fmax)); if($('ckRaw').checked&&showT) ymax=Math.max(ymax,yv(A.r.FmaxRaw));
   ymax=ymax*1.1||1;
-  let ymin=0; { const [a,b]=[Math.max(0,Math.floor((x0+A.tOn)*cur.fs)),Math.min(cur.raw.length-1,Math.ceil((x1+A.tOn)*cur.fs))]; for(let i=a;i<=b;i++){ const v=yv(Math.min(A.f[i],$('ckRaw').checked?A.raw[i]:Infinity)); if(v<ymin) ymin=v; } ymin*=1.08; }
+  let ymin=0; { const [a,b]=[Math.max(0,Math.floor((x0+A.tOn)*cur.fs)),Math.min(cur.raw.length-1,Math.ceil((x1+A.tOn)*cur.fs))]; for(let i=a;i<=b;i++){ const v=yv(Math.min(A.f[i],$('ckRaw').checked?A.raw[i]:Infinity, A.ch?Math.min(A.ch[0].f[i],A.ch[1].f[i]):Infinity)); if(v<ymin) ymin=v; } ymin*=1.08; }
   const pl=PAD.l, pr=W-PAD.r, pt=PAD.t, pb=H-PAD.b;
   const X=t=>pl+(t-x0)/(x1-x0)*(pr-pl), Y=v=>pb-((v-ymin)/(ymax-ymin))*(pb-pt);
   c.font='12px Inter,sans-serif'; c.lineWidth=1;
@@ -5888,26 +5917,32 @@ function draw(){
     [0,50,100,150,200,250].forEach(ms=>{ const xx=X(ms/1000); if(xx<pl||xx>pr) return; c.strokeStyle=ms?line:gold; c.lineWidth=ms?1:1.5; c.beginPath(); c.moveTo(xx,pt); c.lineTo(xx,pb); c.stroke(); c.fillStyle=ms?ink2:gold; const gap=X(0.05)-X(0); if(ms===0 || (gap>=26 && (W>520||ms%100===0))) c.fillText(ms?ms:'Onset',xx,pt-14+12); });
     c.setLineDash([]); c.lineWidth=1; }
   // Fmax-Linie
-  c.setLineDash([2,3]); c.strokeStyle=red; c.globalAlpha=.5; c.beginPath(); c.moveTo(pl,Y(yv(A.r.Fmax))); c.lineTo(pr,Y(yv(A.r.Fmax))); c.stroke(); c.globalAlpha=1; c.setLineDash([]);
+  if(showT){ c.setLineDash([2,3]); c.strokeStyle=red; c.globalAlpha=.5; c.beginPath(); c.moveTo(pl,Y(yv(A.r.Fmax))); c.lineTo(pr,Y(yv(A.r.Fmax))); c.stroke(); c.globalAlpha=1; c.setLineDash([]); }
   c.save(); c.beginPath(); c.rect(pl,pt-4,pr-pl,pb-pt+4); c.clip();
   const ci=idxAt(cur,cursorT);
   const path=(arr,tr,a,b)=>{ const on=tr.A.tOn; c.beginPath(); let st=false; const i0=Math.max(0,Math.floor((x0+on)*tr.fs)-1), i1=Math.min(arr.length-1,Math.ceil((x1+on)*tr.fs)+1); for(let i=Math.max(i0,a);i<=Math.min(i1,b);i++){ const xx=X(tr.t[i]-on), yy=Y(torque?arr[i]*L(P(tr)):cv(arr[i])); if(!st){c.moveTo(xx,yy);st=true;} else c.lineTo(xx,yy);} return st; };
   if(cmp){ c.setLineDash([6,4]); c.strokeStyle=grey; c.lineWidth=1.6; path(cmp.A.f,cmp,0,cmp.raw.length-1); c.stroke(); c.setLineDash([]); }
-  if($('ckRaw').checked){ c.strokeStyle=grey; c.globalAlpha=.45; c.lineWidth=1; path(A.raw,cur,0,cur.raw.length-1); c.stroke(); c.globalAlpha=1; }
+  if($('ckRaw').checked&&showT){ c.strokeStyle=grey; c.globalAlpha=.45; c.lineWidth=1; path(A.raw,cur,0,cur.raw.length-1); c.stroke(); c.globalAlpha=1; }
+  if(A.ch){ const cols=[resolve('var(--chL)'),resolve('var(--chR)')], ck=[$('ckL').checked,$('ckR').checked];
+    A.ch.forEach((chn,k)=>{ if(!ck[k]) return; c.strokeStyle=cols[k]; c.globalAlpha=.3; c.lineWidth=1.8; path(chn.f,cur,ci,cur.raw.length-1); c.stroke(); c.globalAlpha=1; c.lineWidth=2; path(chn.f,cur,0,ci); c.stroke(); }); }
   // Impulsfläche bis Cursor
+  if(showT){
   if(ci>A.on){ path(A.f,cur,A.on,ci); c.lineTo(X(cur.t[ci]-A.tOn),Y(0)); c.lineTo(X(0),Y(0)); c.closePath(); c.fillStyle=red; c.globalAlpha=.10; c.fill(); c.globalAlpha=1; }
   c.strokeStyle=red; c.globalAlpha=.28; c.lineWidth=2.2; path(A.f,cur,ci,cur.raw.length-1); c.stroke(); c.globalAlpha=1;
   c.lineWidth=2.6; path(A.f,cur,0,ci); c.stroke();
+  }
   c.restore();
   // Marker
   const dot=(t,v,col,lab,dx)=>{ const xx=X(t), yy=Y(yv(v)); if(xx<pl||xx>pr) return; c.fillStyle=card; c.strokeStyle=col; c.lineWidth=2; c.beginPath(); c.arc(xx,yy,4.5,0,7); c.fill(); c.stroke(); if(lab){ c.fillStyle=col; c.textAlign=dx>0?'left':'right'; c.textBaseline='middle'; c.font='600 12px Inter,sans-serif'; c.fillText(lab,xx+dx,yy); c.font='12px Inter,sans-serif'; } };
-  dot(A.c20.t,A.c20.F,gold,'20 %',8); dot(A.c80.t,A.c80.F,gold,'80 %',-8);
-  dot(A.r.tPk,A.r.Fmax,red,'Fmax '+fx(yv(A.r.Fmax),torque||S.unit==='N'?0:1)+' '+yu, X(A.r.tPk)>pr-140?-9:9);
+  if(showT){ dot(A.c20.t,A.c20.F,gold,'20 %',8); dot(A.c80.t,A.c80.F,gold,'80 %',-8);
+  dot(A.r.tPk,A.r.Fmax,red,'Fmax '+fx(yv(A.r.Fmax),torque||S.unit==='N'?0:1)+' '+yu, X(A.r.tPk)>pr-140?-9:9); }
   // Cursor
   const cx=X(cursorT-A.tOn);
   if(cx>=pl&&cx<=pr){ c.strokeStyle=ink; c.lineWidth=1.2; c.beginPath(); c.moveTo(cx,pt); c.lineTo(cx,pb); c.stroke();
-    const cy=Y(yv(A.f[ci])); c.fillStyle=red; c.beginPath(); c.arc(cx,cy,5.5,0,7); c.fill();
-    const txt=fx(yv(A.f[ci]),torque?1:(S.unit==='kg'?2:0))+' '+yu; c.font='600 13px Inter,sans-serif'; const tw=c.measureText(txt).width+12; let bx=cx+10; if(bx+tw>pr) bx=cx-10-tw; const by=Math.max(pt,Math.min(pb-24,cy-30));
+    const cy=Y(yv(A.f[ci])); if(showT){ c.fillStyle=red; c.beginPath(); c.arc(cx,cy,5.5,0,7); c.fill(); }
+    const dd=torque?1:(S.unit==='kg'?2:0);
+    if(A.ch){ const cols=[resolve('var(--chL)'),resolve('var(--chR)')], ck=[$('ckL').checked,$('ckR').checked]; A.ch.forEach((chn,k)=>{ if(!ck[k]) return; c.fillStyle=cols[k]; c.beginPath(); c.arc(cx,Y(yv(chn.f[ci])),4.5,0,7); c.fill(); }); }
+    const txt=(A.ch?[showT?'Σ '+fx(yv(A.f[ci]),dd):'', $('ckL').checked?'L '+fx(yv(A.ch[0].f[ci]),dd):'', $('ckR').checked?'R '+fx(yv(A.ch[1].f[ci]),dd):''].filter(Boolean).join(' · ')||'–':fx(yv(A.f[ci]),dd))+' '+yu; c.font='600 13px Inter,sans-serif'; const tw=c.measureText(txt).width+12; let bx=cx+10; if(bx+tw>pr) bx=cx-10-tw; const by=Math.max(pt,Math.min(pb-24,cy-30));
     c.fillStyle=ink; c.fillRect(bx,by,tw,22); c.fillStyle=card; c.textAlign='left'; c.textBaseline='middle'; c.fillText(txt,bx+6,by+11); }
   // RFD-Diagramm
   drawRfd(R,x0,x1,ink2,line,navy,grey,ink,card,ci);
@@ -5945,7 +5980,7 @@ document.querySelectorAll('[data-step]').forEach(b=>b.onclick=()=>{ stop(); setC
 const segSel=(id,fn)=>$(id).addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; $(id).querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b)); fn(b); });
 segSel('segView',b=>{ view=b.dataset.v; syncScrub(); draw(); });
 segSel('segSpeed',b=>{ speed=+b.dataset.s; });
-['ckRaw','ckWin','ckTorque'].forEach(id=>$(id).onchange=()=>{ draw(); });
+['ckRaw','ckWin','ckTorque','ckTot','ckL','ckR'].forEach(id=>$(id).onchange=()=>{ draw(); });
 function chartPointer(cvId){
   const el=$(cvId); let down=false;
   const set=e=>{ if(!cur) return; const r=el.getBoundingClientRect(), [x0,x1]=xRange(); const t=x0+(e.clientX-r.left-PAD.l)/(r.width-PAD.l-PAD.r)*(x1-x0); stop(); setCursor(cur.A.tOn+Math.max(x0,Math.min(x1,t))); };
