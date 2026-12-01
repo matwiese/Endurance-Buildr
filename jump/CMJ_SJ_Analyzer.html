@@ -6558,6 +6558,22 @@ function fmtDate(s, short = false) {
   addEventListener("message", e => {
     if (e.source !== parent || !e.data || typeof e.data !== "object") return;
     if (e.data.eb === "hello") { ebSend(); return; }
+    if (e.data.eb === "redraw") { const sel = document.querySelector(".tabs [aria-selected=true]"); if (sel) sel.click(); return; }
+    if (e.data.eb === "import") {   /* Dateien aus dem zentralen VALD-Import der Hülle, wie im eigenen Reiter VALD-Import übernehmen */
+      (async () => {
+        let ok = 0; const errs = [];
+        for (const f of Array.isArray(e.data.files) ? e.data.files : []) {
+          const name = String(f.name || ""), text = String(f.text || "");
+          try { CMJ.readCMJ(text, name); } catch (err) { errs.push(err.message); continue; }
+          state.files.set(name, text); state.histSel.add(name);
+          await Store.put({ name, text, added: Date.now(), source: "VALD-API" }); ok++;
+        }
+        refreshTables();
+        if (ok) $("#go").click();
+        parent.postMessage({ eb: "imported", id: e.data.id, ok, errs }, "*");
+      })();
+      return;
+    }
     if (e.data.eb !== "person") return;
     ebPerson = String(e.data.name || "");
     window.__ebFilter = ebPerson ? (n => ebName(n) === ebPerson) : null;
@@ -6580,8 +6596,42 @@ function fmtDate(s, short = false) {
   const SHOW = { cmj: ["fd", "ft", "ass", "vid", "par", "api", "mgr"], sj: ["sj", "vidsj", "ass", "par", "api", "mgr"] };
   const FIRST = { cmj: "fd", sj: "sj" };
   let last = "";
+  /* Optik der umgebenden App (Farben, Schriften, Reiter); Funktionen bleiben unverändert */
+  function theme() {
+    if (document.documentElement.classList.contains("eb")) return;
+    document.documentElement.classList.add("eb");
+    const fl = document.createElement("link"); fl.rel = "stylesheet";
+    fl.href = "https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600;700&display=swap";
+    document.head.appendChild(fl);
+    const st = document.createElement("style");
+    st.textContent = `
+:root.eb{--bg:#EDEFF2;--panel:#FFFFFF;--panel-2:#F3F5F7;--ink:#12161B;--muted:#4A555F;--line:#D5DAE0;--accent:#D8232A;--accent-ink:#FFFFFF;--sel:#FBE9EA;--plot-grid:#E6E9ED;
+  --sans:"Inter","Barlow",system-ui,-apple-system,"Segoe UI",sans-serif;--cond:"Barlow Condensed","Barlow Semi Condensed","Arial Narrow",sans-serif}
+@media (prefers-color-scheme:dark){:root.eb:not([data-theme="light"]){--bg:#0E1216;--panel:#161C22;--panel-2:#1C232A;--ink:#E9EDF1;--muted:#9AA6B2;--line:#2A333C;--accent:#FF5A5F;--accent-ink:#0E1216;--sel:#3A1D20;--plot-grid:#26313C}}
+:root.eb[data-theme="dark"]{--bg:#0E1216;--panel:#161C22;--panel-2:#1C232A;--ink:#E9EDF1;--muted:#9AA6B2;--line:#2A333C;--accent:#FF5A5F;--accent-ink:#0E1216;--sel:#3A1D20;--plot-grid:#26313C}
+.eb body{font-size:15px}
+.eb header.top{border-bottom:0;border-left:4px solid var(--accent);margin:0 0 0;padding:10px 18px}
+.eb .brand-logo{display:none}
+.eb header.top h1{font:700 24px/1 var(--cond);letter-spacing:.005em}
+.eb header.top .who{font:700 20px/1 var(--cond);color:var(--ink)}
+.eb .tab{font:700 19px/1 var(--cond);letter-spacing:.02em;padding:14px 16px 11px}
+.eb .tab[aria-selected=true]{border-bottom-color:var(--accent)}
+.eb .btn{border-radius:3px}
+.eb .facet,.eb .toolbar,.eb .dt,.eb .ptable-wrap{border-radius:4px}
+.eb .facet{padding:12px 10px 4px}
+.eb .facet h3,.eb .plot-title{font-family:var(--cond);font-weight:700}
+.eb .plot-title{font-size:24px}
+.eb .facet h3{font-size:17px}
+.eb .kpis b{font:700 26px/1.1 var(--cond)}
+.eb h2.sec{font:700 19px/1.2 var(--cond)}
+.eb aside{border-right:1px solid var(--line)}
+.eb .seg button[aria-pressed=true]{background:var(--ink);color:var(--panel)}
+`;
+    document.head.appendChild(st);
+  }
   function apply() {
     const m = /embed=(cmj|sj)/.exec(location.hash); if (!m) return;
+    theme();
     const k = m[1], btns = [...document.querySelectorAll(".tabs [data-tab]")];
     btns.forEach(b => { b.style.display = SHOW[k].includes(b.dataset.tab) ? "" : "none"; });
     const sel = btns.find(b => b.getAttribute("aria-selected") === "true");

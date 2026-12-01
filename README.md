@@ -13,6 +13,8 @@ In jedem Reiter gibt es oben eine **Personenauswahl**: Sie zeigt nur die Versuch
 
 ### VALD-Direktimport
 
+Ein **zentraler VALD-Import** (Knopf oben, in jedem Reiter) sucht alle Testarten und verteilt sie automatisch: `IBSQT` → Isometric Belt Squat, `CMJ`/`SLJ`/`ABCMJ`/`DJ` → Countermovement Jump, `SJ` → Squat Jump. Die Zuordnung lässt sich je Testart in der Trefferliste ändern (wird gemerkt). Die Sprung-Reiter übernehmen dabei die Optik der App, alle Funktionen des CMJ Analyzers bleiben erhalten.
+
 Siehe [`vald-bridge/LIESMICH.md`](vald-bridge/LIESMICH.md). Kurz: Zugangsdaten einmal mit „zugangsdaten-einrichten“ hinterlegen, „start-windows.bat“ bzw. „start-mac.command“ starten, die App öffnet sich unter http://127.0.0.1:8787. Ohne VALD-Zugang: „start-testbetrieb“ (Demo-Daten in `vald-bridge/mock`).
 
 ### Aufbau und Bauen

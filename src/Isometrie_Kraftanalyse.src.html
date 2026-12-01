@@ -138,6 +138,7 @@ td.u{color:var(--ink2);font-size:12.5px;text-align:left}
 .pbar label{font-family:var(--disp);font-size:20px;font-weight:700}
 .pbar select{font-size:16px;padding:7px 10px;border:1px solid var(--line);border-radius:3px;background:var(--card);color:var(--ink);min-height:42px;min-width:min(280px,100%)}
 .pbar span{font-size:13.5px;color:var(--ink2)}
+.vnote{margin:0 0 12px;padding:8px 12px;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--green);border-radius:4px;font-size:14px}
 .tabsep{width:1px;background:#3A444E;margin:10px 8px}
 .jnote{margin:0 0 10px;font-size:14px;color:var(--ink2)}
 .jframe{position:relative;height:calc(100vh - 230px);min-height:720px;background:#fff;border:1px solid var(--line);border-radius:4px;overflow:hidden}
@@ -200,14 +201,10 @@ details summary{cursor:pointer;font-weight:600}
 
 <main class="band">
 <div class="wrap">
-<div id="jumpView" hidden>
-  <div class="pbar"><label for="jPerson">Person</label><select id="jPerson"><option value="">Alle Personen</option></select><span id="jInfo">Personen werden aus den Dateinamen im Analyzer gelesen.</span></div>
-  <p class="jnote" id="jNote">CMJ Analyzer (JumpAnalysis) unverändert eingebunden: Dateien links in die Seitenleiste ziehen oder „Beispieldaten laden“, dann <b>Analyze</b>. Parameter-Auswahl im Reiter <b>Parameter</b>, Direktimport im Reiter <b>VALD-Import</b> (Bridge muss laufen). CMJ und SJ teilen sich dieselben geladenen Dateien.</p>
-  <div class="jframe" id="jFrame"><p class="empty-note" id="jLoad">Analyzer wird geladen …</p></div>
-</div>
-<div id="isoView">
+<div class="vwrap">
+<p class="vnote" id="vNote" hidden></p>
   <section class="card vald" id="valdCard" hidden aria-label="VALD-Import">
-    <div class="vhead"><h2>VALD-Import <span class="vto" id="vTo"></span> <span class="vto">· App-Version /*BUILD*/</span></h2><button type="button" id="vClose" aria-label="Schließen">✕</button></div>
+    <div class="vhead"><h2>VALD-Import (zentral) <span class="vto" id="vTo"></span> <span class="vto">· App-Version /*BUILD*/</span></h2><button type="button" id="vClose" aria-label="Schließen">✕</button></div>
     <div class="vrow">
       <label>VALD-Bridge<input id="vUrl" type="text" spellcheck="false"></label>
       <button type="button" class="btn-p" id="vConnect">Verbinden</button>
@@ -241,6 +238,13 @@ details summary{cursor:pointer;font-weight:600}
     </div>
     <div class="vlog" id="vLog"></div>
   </section>
+</div>
+<div id="jumpView" hidden>
+  <div class="pbar"><label for="jPerson">Person</label><select id="jPerson"><option value="">Alle Personen</option></select><span id="jInfo">Personen werden aus den Dateinamen im Analyzer gelesen.</span></div>
+  <p class="jnote" id="jNote">CMJ Analyzer (JumpAnalysis) mit allen Funktionen: Parameter-Auswahl im Reiter <b>Parameter</b>, PDF-Report oben rechts. VALD-Sprünge kommen über den zentralen <b>VALD-Import</b> oben, eigene CSVs links in die Seitenleiste ziehen, dann <b>Analyze</b>.</p>
+  <div class="jframe" id="jFrame"><p class="empty-note" id="jLoad">Analyzer wird geladen …</p></div>
+</div>
+<div id="isoView">
   <div class="pbar" id="pBar"><label for="pFilter">Person</label><select id="pFilter"></select><span id="pInfo"></span></div>
   <div class="trials" id="trials"></div>
 
@@ -1013,28 +1017,41 @@ async function jumpSrc(){
   const html=await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
   jumpUrl=URL.createObjectURL(new Blob([html],{type:'text/html'})); return jumpUrl;
 }
+const ISO_BTNS=['btnImport','btnSample','btnCsv','btnPng'];
+let jReady=null, jReadyRes=null;
+async function ensureJumpFrame(k){
+  const u=await jumpSrc(); let f=$('jFrame').querySelector('iframe');
+  if(!f){ $('jFrame').innerHTML=''; f=document.createElement('iframe'); f.title='CMJ Analyzer'; f.setAttribute('allow','fullscreen'); $('jFrame').appendChild(f);
+    jReady=new Promise(r=>jReadyRes=r);
+    f.addEventListener('load',()=>{ f.contentWindow.postMessage({eb:'hello'},'*'); if(jPerson) f.contentWindow.postMessage({eb:'person',name:jPerson},'*'); });
+    f.src=u+'#embed='+(k||'cmj'); }
+  await Promise.race([jReady, new Promise(r=>setTimeout(r,10000))]);
+  return f;
+}
 async function showJump(k){
   stop(); jumpMode=k;
   document.querySelectorAll('#tabs .tab').forEach(x=>x.setAttribute('aria-selected',x.dataset.tab===k));
-  $('isoView').hidden=true; $('jumpView').hidden=false; $('valdCard').hidden=true; document.querySelector('.top .acts').style.visibility='hidden';
+  $('isoView').hidden=true; $('jumpView').hidden=false; ISO_BTNS.forEach(id=>$(id).hidden=true);
   $('src').textContent=(k==='cmj'?'Countermovement Jump':'Squat Jump')+' · CMJ Analyzer (Kraftmessplatte, ForceDecks-CSV oder VALD-Import)';
   try{
-    const u=await jumpSrc(); let f=$('jFrame').querySelector('iframe');
-    if(!f){ $('jFrame').innerHTML=''; f=document.createElement('iframe'); f.title='CMJ Analyzer'; f.setAttribute('allow','fullscreen'); $('jFrame').appendChild(f);
-      f.addEventListener('load',()=>{ f.contentWindow.postMessage({eb:'hello'},'*'); if(jPerson) f.contentWindow.postMessage({eb:'person',name:jPerson},'*'); }); }
-    f.src=u+'#embed='+k;
+    const f=await ensureJumpFrame(k); f.src=jumpUrl+'#embed='+k;
+    setTimeout(()=>f.contentWindow.postMessage({eb:'redraw'},'*'),120);
   }catch(e){ $('jFrame').innerHTML='<p class="empty-note">Der Analyzer konnte nicht geladen werden ('+esc(e.message)+'). Bitte einen aktuellen Browser (Chrome, Edge, Firefox, Safari ab 16.4) verwenden.</p>'; }
 }
 let jPersons=[], jPerson='';
+const jWait=new Map();
 addEventListener('message',e=>{
-  const f=$('jFrame').querySelector('iframe'); if(!f||e.source!==f.contentWindow||!e.data||e.data.eb!=='persons') return;
+  const f=$('jFrame').querySelector('iframe'); if(!f||e.source!==f.contentWindow||!e.data) return;
+  if(e.data.eb==='imported'){ const w=jWait.get(e.data.id); if(w){ jWait.delete(e.data.id); w(e.data); } return; }
+  if(e.data.eb!=='persons') return;
+  if(jReadyRes){ jReadyRes(); jReadyRes=null; }
   jPersons=Array.isArray(e.data.list)?e.data.list:[]; if(jPerson&&!jPersons.some(p=>p.name===jPerson)) jPerson='';
   $('jPerson').innerHTML=`<option value="">Alle Personen (${jPersons.length})</option>`+jPersons.map(p=>`<option value="${esc(p.name)}">${esc(p.name)} (${+p.n} Datei${p.n>1?'en':''})</option>`).join('');
   $('jPerson').value=jPerson;
   $('jInfo').textContent=jPerson?'History Files, File Manager und Analyse zeigen nur diese Person.':(jPersons.length?'Person wählen, um nur deren Sprünge zu sehen.':'Noch keine Dateien im Analyzer.');
 });
 $('jPerson').onchange=e=>{ jPerson=e.target.value; const f=$('jFrame').querySelector('iframe'); if(f) f.contentWindow.postMessage({eb:'person',name:jPerson},'*'); $('jInfo').textContent=jPerson?'History Files, File Manager und Analyse zeigen nur diese Person.':'Person wählen, um nur deren Sprünge zu sehen.'; };
-function showIso(){ if($('isoView').hidden){ $('isoView').hidden=false; $('jumpView').hidden=true; document.querySelector('.top .acts').style.visibility=''; renderHead(); requestAnimationFrame(draw); } }
+function showIso(){ if($('isoView').hidden){ $('isoView').hidden=false; $('jumpView').hidden=true; ISO_BTNS.forEach(id=>$(id).hidden=false); renderHead(); requestAnimationFrame(draw); } }
 $('tblAll').addEventListener('click',e=>{ const r=e.target.closest('[data-row]'); if(!r) return; cur=trials.find(t=>t.id===r.dataset.row); if(cmpId===cur.id) cmpId=''; cursorT=cur.A.tOn+cur.A.r.tPk; refreshAll(false); });
 ['sFc','sWin','sRoll','sOn'].forEach(id=>$(id).addEventListener('change',e=>{ const k={sFc:'fc',sWin:'win',sRoll:'roll',sOn:'on'}[id]; S[k]=e.target.type==='number'?Math.max(0,+e.target.value):e.target.value; reanalyze(); }));
 $('sNet').addEventListener('change',e=>{ S.net=e.target.value; if(S.net==='manual'&&!S.preN&&cur) S.preN=cur.A.f[0]+cur.A.pre; reanalyze(); });
@@ -1067,8 +1084,11 @@ const V = (()=>{ const local=/^https?:$/.test(location.protocol)&&/^(localhost|1
   const iso=x=>x.toISOString().slice(0,10);
   return { url: local?location.origin:(S.vUrl||'http://127.0.0.1:8787'), status:null, tenants:[], groups:[], profiles:[], tests:null, sel:new Set(), busy:false,
     tenantId:S.vTenant||'', from:iso(new Date(Date.now()-90*864e5)), to:iso(new Date()), type:'' }; })();
-const VTYPE_DEFAULT={squat:'IBSQT', rueck:'', rumpf:''};
-const vTypeOf=k=>{ const m=S.vTypes||{}; let v=k in m ? m[k] : (VTYPE_DEFAULT[k]||''); if(/ISBSQT/.test(v)) v=v.replace(/ISBSQT/g,'IBSQT'); return v; };
+/* Zentrale Verteilung: VALD-Testart → Reiter (änderbar je Testart, gemerkt) */
+const ROUTE_TABS=[['','nicht importieren'],['rueck','Rückenstrecker'],['rumpf','Rumpfbeuge'],['squat','Isometric Belt Squat'],['cmj','Countermovement Jump'],['sj','Squat Jump']];
+const ROUTE_DEFAULT={IBSQT:'squat', CMJ:'cmj', ABCMJ:'cmj', SLJ:'cmj', SLCMJ:'cmj', SJ:'sj', SLSJ:'sj', DJ:'cmj', SLDJ:'cmj'};
+const routeOf=c=>{ c=String(c||'').toUpperCase(); const m=S.vRoute||{}; return c in m ? m[c] : (ROUTE_DEFAULT[c]||''); };
+const routeName=k=>(ROUTE_TABS.find(x=>x[0]===k)||['',''])[1];
 async function bridge(pq){
   let r; try{ r=await fetch(V.url.replace(/\/$/,'')+pq,{cache:'no-store'}); }
   catch{ throw new Error('Bridge nicht erreichbar unter '+V.url+'. Läuft die VALD-Bridge (start-windows.bat / start-mac.command)? Die online veröffentlichte App kann keine lokale Bridge erreichen, bitte die heruntergeladene Datei oder http://127.0.0.1:8787 verwenden.'); }
@@ -1080,7 +1100,7 @@ async function vRun(label,fn){ if(V.busy) return; V.busy=true; $('vBusy').textCo
 const vOpt=(list,val,first)=>(first?`<option value="">${esc(first)}</option>`:'')+list.map(x=>`<option value="${esc(x.id)}"${x.id===val?' selected':''}>${esc(x.name)}</option>`).join('');
 function vAthOpts(){ const q=$('vQ').value.trim().toLowerCase(), cur0=$('vAth').value, fl=V.profiles.filter(p=>!q||p.name.toLowerCase().includes(q)); $('vAth').innerHTML=vOpt(fl,cur0,`Alle Athlet:innen (${fl.length})`); }
 function renderVald(){
-  $('vTo').textContent='→ Reiter '+TABS[tab].name; $('vUrl').value=V.url; V.type=vTypeOf(tab);
+  $('vTo').textContent='· verteilt automatisch auf die Reiter'; $('vUrl').value=V.url; V.type=S.vTypeAll??'';
   const noCred=V.status&&!V.status.credentials;
   $('vStatus').textContent=!V.status?'nicht verbunden':noCred?'⚠ Bridge läuft, aber keine Zugangsdaten (.env)':('✓ verbunden'+(V.status.mock?' · Testbetrieb (Demo-Daten)':' · Region '+V.status.region)); $('vStatus').className='vst'+(V.status&&!noCred?' ok':'');
   $('vConnect').textContent=V.status?'Neu verbinden':'Verbinden'; $('vHelp').hidden=!!V.status&&!noCred; $('vForm').hidden=!V.status||noCred;
@@ -1098,11 +1118,13 @@ function renderVTests(){
     if(ty.length && V.type) h+=`Keine Tests mit Testart <b>${esc(V.type)}</b>. Im Zeitraum gibt es für diese Auswahl aber ${V.total} Test(s) mit diesen VALD-Kürzeln, zum Übernehmen anklicken: `+ty.map(([k,n])=>`<button type="button" class="vtype" data-vtype="${esc(k)}">${esc(k)} (${n})</button>`).join(' ')+` <button type="button" class="vtype" data-vtype="">alle</button>`;
     else h+='Keine Tests im gewählten Zeitraum'+(oneDay?' (<b>Von und Bis sind derselbe Tag</b>)':'')+' für diese Auswahl. Zeitraum erweitern'+($('vAth').value?' oder eine andere Person wählen':'')+'.'+(oneDay?' <button type="button" class="vtype" data-vrange="90">letzte 90 Tage</button> <button type="button" class="vtype" data-vrange="365">letztes Jahr</button>':'');
     $('vTbl').innerHTML=h+'</td></tr>'; $('vImport').disabled=true; return; }
-  $('vTbl').innerHTML=`<thead><tr><th><input type="checkbox" id="vAll"${V.sel.size===T.length?' checked':''} aria-label="Alle auswählen"></th><th>Athlet/in</th><th>Testart</th><th>Datum</th><th>Gewicht</th></tr></thead><tbody>`+
-    T.map(t=>`<tr><td><input type="checkbox" data-vt="${esc(t.testId)}"${V.sel.has(t.testId)?' checked':''} aria-label="auswählen"></td><td>${esc(t.athlete)}</td><td><b>${esc(t.testType)}</b></td><td>${esc(new Date(t.recordedDateUtc).toLocaleString('de-AT',{dateStyle:'medium',timeStyle:'short'}))}</td><td>${t.weight>0?fx(t.weight,1)+' kg':'–'}</td></tr>`).join('')+'</tbody>';
-  $('vImport').disabled=!V.sel.size; $('vImport').textContent=`${V.sel.size} Test(s) in „${TABS[tab].name}“ importieren`;
+  $('vTbl').innerHTML=`<thead><tr><th><input type="checkbox" id="vAll"${V.sel.size===T.length?' checked':''} aria-label="Alle auswählen"></th><th>Athlet/in</th><th>Testart</th><th>Ziel-Reiter</th><th>Datum</th><th>Gewicht</th></tr></thead><tbody>`+
+    T.map(t=>`<tr><td><input type="checkbox" data-vt="${esc(t.testId)}"${V.sel.has(t.testId)?' checked':''} aria-label="auswählen"></td><td>${esc(t.athlete)}</td><td><b>${esc(t.testType)}</b></td><td><select class="vroute" data-vcode="${esc(String(t.testType).toUpperCase())}" aria-label="Ziel-Reiter für ${esc(t.testType)}">${ROUTE_TABS.map(([k,l])=>`<option value="${k}"${routeOf(t.testType)===k?' selected':''}>${l}</option>`).join('')}</select></td><td>${esc(new Date(t.recordedDateUtc).toLocaleString('de-AT',{dateStyle:'medium',timeStyle:'short'}))}</td><td>${t.weight>0?fx(t.weight,1)+' kg':'–'}</td></tr>`).join('')+'</tbody>';
+  const sel=T.filter(t=>V.sel.has(t.testId)), byT={}; sel.forEach(t=>{ const k=routeOf(t.testType); byT[k]=(byT[k]||0)+1; });
+  const go=sel.filter(t=>routeOf(t.testType)).length;
+  $('vImport').disabled=!go; $('vImport').textContent=go?`${go} Test(s) importieren → `+Object.entries(byT).filter(([k])=>k).map(([k,n])=>`${routeName(k)} (${n})`).join(', '):'Keine Tests mit Ziel-Reiter ausgewählt';
 }
-$('btnVald').onclick=()=>{ const c=$('valdCard'); c.hidden=!c.hidden; $('btnVald').setAttribute('aria-expanded',!c.hidden); if(!c.hidden){ renderVald(); c.scrollIntoView({block:'nearest'}); } };
+$('btnVald').onclick=()=>{ $('vNote').hidden=true; const c=$('valdCard'); c.hidden=!c.hidden; $('btnVald').setAttribute('aria-expanded',!c.hidden); if(!c.hidden){ renderVald(); c.scrollIntoView({block:'nearest'}); } };
 $('vClose').onclick=()=>$('btnVald').click();
 $('vUrl').onchange=e=>{ V.url=e.target.value.trim(); S.vUrl=V.url; save(); };
 $('vConnect').onclick=()=>vRun('Verbinde …',async()=>{
@@ -1124,7 +1146,7 @@ $('vTenant').onchange=e=>{ V.tenantId=e.target.value; vRun('Lade Tenant …',asy
 $('vGroup').onchange=e=>vRun('Lade Gruppe …',async()=>{ const g=e.target.value; V.profiles=(await bridge('/api/profiles?tenantId='+encodeURIComponent(V.tenantId)+(g?'&groupId='+encodeURIComponent(g):''))).profiles||[]; vAthOpts(); });
 $('vQ').addEventListener('input',vAthOpts);
 $('vFrom').onchange=e=>V.from=e.target.value; $('vToD').onchange=e=>V.to=e.target.value;
-const vSetType=v=>{ V.type=String(v||'').replace(/\s+/g,'').toUpperCase(); $('vType').value=V.type; S.vTypes=Object.assign({},S.vTypes,{[tab]:V.type}); save(); };
+const vSetType=v=>{ V.type=String(v||'').replace(/\s+/g,'').toUpperCase(); $('vType').value=V.type; S.vTypeAll=V.type; save(); };
 $('vType').onchange=e=>vSetType(e.target.value);
 $('vSearch').onclick=()=>vRun('Suche Tests …',async()=>{
   if(!V.tenantId) throw new Error('Kein Tenant verfügbar. Zuerst „Verbinden“ (VALD-Zugangsdaten in der Bridge nötig).');
@@ -1141,20 +1163,42 @@ $('vTbl').addEventListener('click',e=>{
   else vSetType(b.dataset.vtype);
   $('vSearch').click();
 });
-$('vTbl').addEventListener('change',e=>{ const c=e.target; if(c.id==='vAll'){ V.sel=c.checked?new Set(V.tests.map(t=>t.testId)):new Set(); } else if(c.dataset.vt){ c.checked?V.sel.add(c.dataset.vt):V.sel.delete(c.dataset.vt); } renderVTests(); });
+$('vTbl').addEventListener('change',e=>{ const c=e.target;
+  if(c.classList.contains('vroute')){ S.vRoute=Object.assign({},S.vRoute,{[c.dataset.vcode]:c.value}); save(); renderVTests(); return; } if(c.id==='vAll'){ V.sel=c.checked?new Set(V.tests.map(t=>t.testId)):new Set(); } else if(c.dataset.vt){ c.checked?V.sel.add(c.dataset.vt):V.sel.delete(c.dataset.vt); } renderVTests(); });
 $('vImport').onclick=()=>vRun('Importiere …',async()=>{
-  const list=(V.tests||[]).filter(t=>V.sel.has(t.testId)), tgt=tab, got=[]; let n=0;
+  const list=(V.tests||[]).filter(t=>V.sel.has(t.testId)&&routeOf(t.testType)), iso={}, jumps=[]; let n=0;
   for(const t of list){
-    $('vBusy').textContent=`Importiere ${++n}/${list.length}: ${t.athlete} · ${t.testType}`;
+    const k=routeOf(t.testType);
+    $('vBusy').textContent=`Importiere ${++n}/${list.length}: ${t.athlete} · ${t.testType} → ${routeName(k)}`;
     try{
       const j=await bridge(`/api/import?tenantId=${encodeURIComponent(V.tenantId)}&testId=${encodeURIComponent(t.testId)}&profileId=${encodeURIComponent(t.profileId)}&from=${encodeURIComponent(t.recordedDateUtc.slice(0,10)+'T00:00:00.000Z')}`);
-      for(const f of (j.files||[])){ try{ const l=parseFile(f.text,f.name); l.forEach(x=>{ if(!x.meta.name) x.meta.name=t.athlete; x.vald=t.testId; }); got.push(...l); }catch(e){ vLog(f.name+': '+e.message,'err'); } }
+      for(const f of (j.files||[])){
+        if(k==='cmj'||k==='sj'){ jumps.push({name:f.name,text:f.text,k}); continue; }
+        try{ const l=parseFile(f.text,f.name); l.forEach(x=>{ if(!x.meta.name) x.meta.name=t.athlete; x.vald=t.testId; }); (iso[k]=iso[k]||[]).push(...l); }catch(e){ vLog(f.name+': '+e.message,'err'); }
+      }
     }catch(e){ vLog(`${t.athlete} · ${t.testType}: ${e.message}`,'err'); }
   }
-  if(tab!==tgt) switchTab(tgt);
-  const fresh=got.filter(x=>!trials.some(y=>y.file===x.file));
-  if(fresh.length) addTrials(fresh);
-  vLog(`${fresh.length} Versuch(e) in „${TABS[tgt].name}“ importiert`+(got.length>fresh.length?` (${got.length-fresh.length} bereits vorhanden)`:''),'ok');
+  const done=[]; let firstTab='';
+  for(const k of Object.keys(iso)){
+    showIso(); switchTab(k);
+    const fresh=iso[k].filter(x=>!trials.some(y=>y.file===x.file));
+    if(fresh.length) addTrials(fresh);
+    done.push(`${routeName(k)}: ${fresh.length} Versuch(e)`+(iso[k].length>fresh.length?` (${iso[k].length-fresh.length} schon vorhanden)`:''));
+    firstTab=firstTab||k;
+  }
+  if(jumps.length){
+    $('vBusy').textContent='Übergebe Sprünge an den Analyzer …';
+    const f=await ensureJumpFrame(jumps[0].k), id='i'+Date.now();
+    const res=await new Promise(r=>{ jWait.set(id,r); f.contentWindow.postMessage({eb:'import',id,files:jumps.map(({name,text})=>({name,text}))},'*'); setTimeout(()=>{ if(jWait.has(id)){ jWait.delete(id); r({ok:0,errs:['Der Analyzer hat nicht geantwortet.']}); } },60000); });
+    (res.errs||[]).forEach(m=>vLog(m,'err'));
+    if(jPerson){ jPerson=''; f.contentWindow.postMessage({eb:'person',name:''},'*'); }
+    const nc=jumps.filter(x=>x.k==='cmj').length, ns=jumps.length-nc;
+    done.push(`Sprung-Analyzer: ${res.ok} von ${jumps.length} Sprung-Datei(en)`+(nc&&ns?` (CMJ-Reiter ${nc}, SJ-Reiter ${ns})`:''));
+    firstTab=firstTab||jumps[0].k;
+  }
+  if(firstTab==='cmj'||firstTab==='sj') showJump(firstTab); else if(firstTab){ showIso(); switchTab(firstTab); }
+  vLog(done.length?'Importiert · '+done.join(' · '):'Nichts importiert.','ok');
+  if(done.length){ $('valdCard').hidden=true; $('btnVald').setAttribute('aria-expanded','false'); $('vNote').textContent='VALD-Import: '+done.join(' · '); $('vNote').hidden=false; }
 });
 
 /* ---------- Export ---------- */
