@@ -84,6 +84,6 @@ Hinweise:
 | „Bridge nicht erreichbar“ | Bridge läuft nicht, oder die App ist die veröffentlichte Online-Version. Die darf aus Sicherheitsgründen keine lokalen Dienste ansprechen. Nutze http://127.0.0.1:8787. |
 | „Anmeldung bei VALD fehlgeschlagen (401)“ oder `invalid_client` | Client-ID oder Secret falsch, abgelaufen oder zurückgesetzt. |
 | „Anmeldung bei VALD fehlgeschlagen (403)“ oder `access_denied` | Zugangsdaten sind gültig, aber der Client ist für die External API nicht freigeschaltet. Bei support@vald.com nachfragen und die Meldung aus dem Fenster mitschicken. |
-| „Keine Zugangsdaten gefunden“ | Im Ordner der Bridge gibt es keine `.env` mit gültigen Werten. Die Meldung nennt den Ordner, in dem gesucht wurde. Lösung: `zugangsdaten-einrichten` doppelklicken und danach die Bridge neu starten. |
+| „Keine Zugangsdaten gefunden“ / Tenant-Feld leer | Im Ordner der Bridge gibt es keine `.env` mit gültigen Werten. Die Meldung nennt den Ordner und die gefundenen Dateien. Die `.env` muss **direkt neben `vald-bridge.mjs`** liegen (nicht im Ordner darüber eines anderen Pakets) und `VALD_CLIENT_ID=…`, `VALD_CLIENT_SECRET=…`, `VALD_REGION=…` enthalten. Kopien wie „.env - Kopie“ oder „.env.txt“ werden auch erkannt. Nach dem Kopieren genügt in der App erneut „Verbinden“, ein Neustart ist nicht nötig. |
 | „Kein Zugriff … (403)“ bei recording | Die Freigabe für Rohdaten fehlt, bei support@vald.com anfragen. |
 | Keine Tests gefunden | Zeitraum oder Testart prüfen. Tests liegen nur in der Region des Tenants. |

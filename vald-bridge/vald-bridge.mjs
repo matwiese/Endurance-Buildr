@@ -65,24 +65,43 @@ function parseEnv(file) {
   }
   return out;
 }
-const ENV_NAMES = [".env", ".env.txt", "env", "env.txt", "vald.env", ".env.beispiel", ".env.beispiel.txt"];
+const ENV_NAMES = [".env", ".env.txt", "env", "env.txt", "vald.env"];
 const ENV_DIRS = [HERE, path.join(HERE, "..")];
 let ENV_FILE = null;
-const ENV_SEEN = [];
-for (const dir of ENV_DIRS) for (const n of ENV_NAMES) {
-  const f = path.join(dir, n); if (ENV_FILE || !fs.existsSync(f)) continue;
-  let v = {}; try { v = parseEnv(f); } catch { continue; }
-  ENV_SEEN.push(path.relative(HERE, f) || n);
-  if (v.VALD_CLIENT_ID && v.VALD_CLIENT_SECRET && !PLACEHOLDER.test(v.VALD_CLIENT_ID) && !PLACEHOLDER.test(v.VALD_CLIENT_SECRET)) {
-    ENV_FILE = f;
-    for (const [k, val] of Object.entries(v)) if (!(k in process.env)) process.env[k] = val;
-  }
+let ENV_SEEN = [];
+/* Auch Kopien wie „.env - Kopie“, „.env (1)“, „env.env“ oder „xyz.env“ werden gefunden; „.env.beispiel“ zählt nur mit echten Werten.
+   Wird beim Start und erneut bei jeder Anfrage ohne Zugangsdaten gelesen: eine nachträglich kopierte .env wirkt ohne Neustart. */
+function envCandidates(dir) {
+  let list = []; try { list = fs.readdirSync(dir); } catch { return []; }
+  const extra = list.filter(n => /^\.?env\b|\.env\b/i.test(n) && !ENV_NAMES.includes(n) && !/beispiel|example|sample/i.test(n)).sort();
+  const late = list.filter(n => /beispiel|example|sample/i.test(n) && /env/i.test(n)).sort();
+  return [...ENV_NAMES, ...extra, ...late].map(n => path.join(dir, n));
 }
-if (ENV_FILE && path.basename(ENV_FILE) !== ".env") console.log(`ℹ Zugangsdaten aus „${path.relative(process.cwd(), ENV_FILE)}“ gelesen (empfohlen ist der Name „.env“ im Ordner der Bridge).`);
+function loadEnv() {
+  if (CFG_FROM_PROCESS) return;
+  ENV_FILE = null; ENV_SEEN = [];
+  for (const dir of ENV_DIRS) for (const f of envCandidates(dir)) {
+    if (ENV_FILE) break;
+    let st; try { st = fs.statSync(f); } catch { continue; }
+    if (!st.isFile() || st.size > 64 * 1024) continue;
+    let v = {}; try { v = parseEnv(f); } catch { continue; }
+    ENV_SEEN.push(path.relative(HERE, f) || path.basename(f));
+    const id = v.VALD_CLIENT_ID || v.CLIENT_ID, secret = v.VALD_CLIENT_SECRET || v.CLIENT_SECRET;
+    if (id && secret && !PLACEHOLDER.test(id) && !PLACEHOLDER.test(secret)) {
+      ENV_FILE = f;
+      if (cfgReady) { CFG.clientId = id; CFG.clientSecret = secret; if (v.VALD_REGION) setRegion(v.VALD_REGION); token = { value: null, exp: 0 }; }
+      else { process.env.VALD_CLIENT_ID = id; process.env.VALD_CLIENT_SECRET = secret; for (const [k, val] of Object.entries(v)) if (!(k in process.env)) process.env[k] = val; }
+    }
+  }
+  if (ENV_FILE && path.basename(ENV_FILE) !== ".env") console.log(`ℹ Zugangsdaten aus „${path.relative(process.cwd(), ENV_FILE)}“ gelesen (empfohlen ist der Name „.env“ im Ordner der Bridge).`);
+}
+const CFG_FROM_PROCESS = !!(process.env.VALD_CLIENT_ID && process.env.VALD_CLIENT_SECRET);
+let cfgReady = false;
+loadEnv();
 function credHint() {
   return `Keine Zugangsdaten gefunden. Gesucht: Datei „.env“ im Ordner ${HERE}` +
-    (ENV_SEEN.length ? ` (gefunden, aber ohne gültige Werte: ${ENV_SEEN.join(", ")})` : " (keine solche Datei vorhanden)") +
-    `. Einfachste Lösung: „zugangsdaten-einrichten“ im Ordner der Bridge doppelklicken (oder „node vald-bridge.mjs --setup“) und Client-ID/Secret eingeben, danach die Bridge neu starten.`;
+    (ENV_SEEN.length ? ` (gefunden, aber ohne gültige Client-ID/Secret: ${ENV_SEEN.join(", ")})` : " (keine solche Datei vorhanden)") +
+    `. Die .env muss direkt neben vald-bridge.mjs liegen und die Zeilen VALD_CLIENT_ID=… und VALD_CLIENT_SECRET=… enthalten. Einfachste Lösung: „zugangsdaten-einrichten“ im Ordner der Bridge doppelklicken (oder „node vald-bridge.mjs --setup“).`;
 }
 // App, die unter http://127.0.0.1:8787/ ausgeliefert wird: erste vorhandene Datei
 function findApp() {
@@ -103,16 +122,21 @@ const CFG = {
   preSec: +(process.env.TRIAL_PRE_SEC || 1.5),                        // Sekunden vor Trial-Start (Wiegephase)
   postSec: +(process.env.TRIAL_POST_SEC || 1.0)                       // Sekunden nach Trial-Ende (Landung)
 };
-const BASE = {
-  tenants: `https://prd-${CFG.region}-api-externaltenants.valdperformance.com`,
-  profiles: `https://prd-${CFG.region}-api-externalprofile.valdperformance.com`,
-  forcedecks: `https://prd-${CFG.region}-api-extforcedecks.valdperformance.com`
-};
+const BASE = {};
+function setRegion(r) {
+  CFG.region = String(r || "euw").trim().toLowerCase();
+  BASE.tenants = `https://prd-${CFG.region}-api-externaltenants.valdperformance.com`;
+  BASE.profiles = `https://prd-${CFG.region}-api-externalprofile.valdperformance.com`;
+  BASE.forcedecks = `https://prd-${CFG.region}-api-extforcedecks.valdperformance.com`;
+}
+setRegion(CFG.region);
+cfgReady = true;
 
 // ---------- Token (gecacht bis kurz vor Ablauf; VALD begrenzt Token-Anfragen) ----------
 let token = { value: null, exp: 0 };
 async function getToken() {
   if (token.value && Date.now() < token.exp - 60_000) return token.value;
+  if (!CFG.clientId || !CFG.clientSecret) loadEnv();
   if (!CFG.clientId || !CFG.clientSecret) throw httpErr(500, credHint());
   const r = await fetch(CFG.tokenUrl, { signal: AbortSignal.timeout(30_000), method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ grant_type: "client_credentials", client_id: CFG.clientId, client_secret: CFG.clientSecret, audience: CFG.audience }) });
@@ -236,7 +260,11 @@ const server = http.createServer(async (req, res) => {
       fs.writeFileSync(target, body);
       return json(res, 200, { ok: true, path: target, size: body.length }, origin);
     }
-    if (u.pathname === "/api/status") return json(res, 200, { ok: true, files: true, mock: !!MOCK_DIR, region: CFG.region, credentials: !!(CFG.clientId && CFG.clientSecret) || !!MOCK_DIR, version: 1 }, origin);
+    if (u.pathname === "/api/status") {
+      if (!MOCK_DIR && !(CFG.clientId && CFG.clientSecret)) loadEnv();
+      const cred = !!(CFG.clientId && CFG.clientSecret) || !!MOCK_DIR;
+      return json(res, 200, { ok: true, files: true, mock: !!MOCK_DIR, region: CFG.region, credentials: cred, credentialsHint: cred ? "" : credHint(), version: 1 }, origin);
+    }
     if (u.pathname === "/api/tenants") return json(res, 200, { tenants: await API.tenants() }, origin);
     if (u.pathname === "/api/groups") return json(res, 200, { groups: await API.groups(req2(q, "tenantId")) }, origin);
     if (u.pathname === "/api/profiles") return json(res, 200, { profiles: await API.profiles(req2(q, "tenantId"), q.groupId) }, origin);

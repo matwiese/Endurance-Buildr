@@ -214,6 +214,7 @@ details summary{cursor:pointer;font-weight:600}
         <li>„start-windows.bat“ bzw. „start-mac.command“ doppelklicken. Die App öffnet sich dann unter <code>http://127.0.0.1:8787</code>.</li>
         <li>Ohne VALD-Zugang ausprobieren: „start-testbetrieb“ (liest Demo-CSVs aus <code>vald-bridge/mock</code>).</li>
       </ol>
+      <p><b>„.env“ kopiert, aber es geht nicht?</b> Die Datei muss <i>direkt</i> im Ordner <code>vald-bridge</code> neben <code>vald-bridge.mjs</code> liegen und die Zeilen <code>VALD_CLIENT_ID=…</code>, <code>VALD_CLIENT_SECRET=…</code> und <code>VALD_REGION=euw</code> enthalten. Danach einfach erneut „Verbinden“ klicken, ein Neustart der Bridge ist nicht nötig.</p>
       <p>Die Zugangsdaten bleiben nur in der Bridge auf deinem Rechner. Die online veröffentlichte App kann aus Sicherheitsgründen keine lokale Bridge erreichen.</p>
     </div>
     <div id="vForm" hidden>
@@ -6151,8 +6152,9 @@ const vOpt=(list,val,first)=>(first?`<option value="">${esc(first)}</option>`:''
 function vAthOpts(){ const q=$('vQ').value.trim().toLowerCase(), cur0=$('vAth').value, fl=V.profiles.filter(p=>!q||p.name.toLowerCase().includes(q)); $('vAth').innerHTML=vOpt(fl,cur0,`Alle Athlet:innen (${fl.length})`); }
 function renderVald(){
   $('vTo').textContent='→ Reiter '+TABS[tab].name; $('vUrl').value=V.url;
-  $('vStatus').textContent=V.status?('✓ verbunden'+(V.status.mock?' · Testbetrieb (Demo-Daten)':' · Region '+V.status.region)):'nicht verbunden'; $('vStatus').className='vst'+(V.status?' ok':'');
-  $('vConnect').textContent=V.status?'Neu verbinden':'Verbinden'; $('vHelp').hidden=!!V.status; $('vForm').hidden=!V.status;
+  const noCred=V.status&&!V.status.credentials;
+  $('vStatus').textContent=!V.status?'nicht verbunden':noCred?'⚠ Bridge läuft, aber keine Zugangsdaten (.env)':('✓ verbunden'+(V.status.mock?' · Testbetrieb (Demo-Daten)':' · Region '+V.status.region)); $('vStatus').className='vst'+(V.status&&!noCred?' ok':'');
+  $('vConnect').textContent=V.status?'Neu verbinden':'Verbinden'; $('vHelp').hidden=!!V.status&&!noCred; $('vForm').hidden=!V.status||noCred;
   if(!V.status) return;
   $('vTenant').innerHTML=vOpt(V.tenants,V.tenantId); $('vGroup').innerHTML=vOpt(V.groups,$('vGroup').value,'Alle Gruppen'); vAthOpts();
   $('vFrom').value=V.from; $('vToD').value=V.to; $('vType').value=V.type;
@@ -6170,7 +6172,10 @@ $('btnVald').onclick=()=>{ const c=$('valdCard'); c.hidden=!c.hidden; $('btnVald
 $('vClose').onclick=()=>$('btnVald').click();
 $('vUrl').onchange=e=>{ V.url=e.target.value.trim(); S.vUrl=V.url; save(); };
 $('vConnect').onclick=()=>vRun('Verbinde …',async()=>{
-  V.status=await bridge('/api/status'); V.tenants=(await bridge('/api/tenants')).tenants||[];
+  V.status=await bridge('/api/status'); V.tenants=[]; V.groups=[]; V.profiles=[]; V.tests=null;
+  renderVald();
+  if(!V.status.credentials){ throw new Error(V.status.credentialsHint||'Die Bridge läuft, hat aber keine VALD-Zugangsdaten.'); }
+  V.tenants=(await bridge('/api/tenants')).tenants||[];
   if(!V.tenants.some(t=>t.id===V.tenantId)) V.tenantId=V.tenants[0]?.id||'';
   vLog(`Verbunden${V.status.mock?' (Testbetrieb)':' · Region '+V.status.region} · ${V.tenants.length} Tenant(s)`,'ok');
   await vLoadTenant(); renderVald();
@@ -6187,6 +6192,7 @@ $('vQ').addEventListener('input',vAthOpts);
 $('vFrom').onchange=e=>V.from=e.target.value; $('vToD').onchange=e=>V.to=e.target.value;
 $('vType').onchange=e=>{ V.type=e.target.value.replace(/\s+/g,'').toUpperCase(); e.target.value=V.type; S.vType=V.type; save(); };
 $('vSearch').onclick=()=>vRun('Suche Tests …',async()=>{
+  if(!V.tenantId) throw new Error('Kein Tenant verfügbar. Zuerst „Verbinden“ (VALD-Zugangsdaten in der Bridge nötig).');
   const qs=new URLSearchParams({tenantId:V.tenantId, from:V.from, to:V.to});
   if($('vGroup').value) qs.set('groupId',$('vGroup').value); if($('vAth').value) qs.set('profileId',$('vAth').value); if(V.type) qs.set('testType',V.type);
   V.tests=(await bridge('/api/tests?'+qs)).tests||[]; V.sel=new Set(V.tests.map(t=>t.testId));
