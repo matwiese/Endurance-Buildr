@@ -134,6 +134,10 @@ td.u{color:var(--ink2);font-size:12.5px;text-align:left}
 .warn{background:light-dark(#FBF2DC,#2B2310);border-left:4px solid var(--gold);padding:8px 12px;font-size:13.5px;margin-top:10px;border-radius:3px}
 .drop{position:fixed;inset:0;background:color-mix(in srgb,#12161B 80%,transparent);color:#fff;display:flex;align-items:center;justify-content:center;font-family:var(--disp);font-size:36px;z-index:20;border:6px dashed #D8232A}
 .foot{color:var(--ink2);font-size:13px;margin-top:20px}
+.pbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-bottom:12px;background:var(--card);border:1px solid var(--line);border-left:4px solid #D8232A;border-radius:4px;padding:8px 12px}
+.pbar label{font-family:var(--disp);font-size:20px;font-weight:700}
+.pbar select{font-size:16px;padding:7px 10px;border:1px solid var(--line);border-radius:3px;background:var(--card);color:var(--ink);min-height:42px;min-width:min(280px,100%)}
+.pbar span{font-size:13.5px;color:var(--ink2)}
 .tabsep{width:1px;background:#3A444E;margin:10px 8px}
 .jnote{margin:0 0 10px;font-size:14px;color:var(--ink2)}
 .jframe{position:relative;height:calc(100vh - 230px);min-height:720px;background:#fff;border:1px solid var(--line);border-radius:4px;overflow:hidden}
@@ -195,6 +199,7 @@ details summary{cursor:pointer;font-weight:600}
 <main class="band">
 <div class="wrap">
 <div id="jumpView" hidden>
+  <div class="pbar"><label for="jPerson">Person</label><select id="jPerson"><option value="">Alle Personen</option></select><span id="jInfo">Personen werden aus den Dateinamen im Analyzer gelesen.</span></div>
   <p class="jnote" id="jNote">CMJ Analyzer (JumpAnalysis) unverändert eingebunden: Dateien links in die Seitenleiste ziehen oder „Beispieldaten laden“, dann <b>Analyze</b>. Parameter-Auswahl im Reiter <b>Parameter</b>, Direktimport im Reiter <b>VALD-Import</b> (Bridge muss laufen). CMJ und SJ teilen sich dieselben geladenen Dateien.</p>
   <div class="jframe" id="jFrame"><p class="empty-note" id="jLoad">Analyzer wird geladen …</p></div>
 </div>
@@ -234,6 +239,7 @@ details summary{cursor:pointer;font-weight:600}
     </div>
     <div class="vlog" id="vLog"></div>
   </section>
+  <div class="pbar" id="pBar"><label for="pFilter">Person</label><select id="pFilter"></select><span id="pInfo"></span></div>
   <div class="trials" id="trials"></div>
 
   <div class="grid">
@@ -402,16 +408,17 @@ const save = () => { try { localStorage.setItem('isoKZK', JSON.stringify(S)); } 
 
 let trials = [], cur = null, cmpId = '', cursorT = 0, view = 'contr', speed = 0.25, playing = false, snaps = [];
 let tab = 'rueck', persons = {};
-const TS = { rueck:{trials:[],cur:null,cmpId:'',snaps:[],persons:{}}, rumpf:{trials:[],cur:null,cmpId:'',snaps:[],persons:{}}, squat:{trials:[],cur:null,cmpId:'',snaps:[],persons:{}} };
-function stash(){ Object.assign(TS[tab],{trials,cur,cmpId,snaps,persons}); }
-function unstash(){ ({trials,cur,cmpId,snaps,persons}=TS[tab]); }
+const TS = { rueck:{trials:[],cur:null,cmpId:'',snaps:[],persons:{},pfilter:''}, rumpf:{trials:[],cur:null,cmpId:'',snaps:[],persons:{},pfilter:''}, squat:{trials:[],cur:null,cmpId:'',snaps:[],persons:{},pfilter:''} };
+let pfilter='';
+function stash(){ Object.assign(TS[tab],{trials,cur,cmpId,snaps,persons,pfilter}); }
+function unstash(){ ({trials,cur,cmpId,snaps,persons,pfilter}=TS[tab]); }
 unstash();
 const P = t => (t && (TS[t.tab||tab].persons[t.pkey]||persons[t.pkey])) || {name:'–', mass:75, lever:TABS[tab].lever, angle:90};
 function personFromFile(fn){
   const b=fn.replace(/\.(csv|txt)$/i,'').replace(/^[0-9a-f]{8}-/i,'');
   const m=b.match(/_([^_]+)_\d{1,2}[A-Z][a-z]{2}\d{2}_/);
   if(m) return m[1].trim();
-  if(/-\d{4}\.\d{2}\.\d{2}-\d{2}\.\d{2}\.\d{2}/.test(b)) return b.split('-')[0].replace(/_/g,' ').trim()||'Person';
+  if(/-\d{4}[._]\d{2}[._]\d{2}[-_]/.test(b) || /-[A-Za-z_ ]*\d{4}[._]\d{2}[._]\d{2}/.test(b)) return b.split('-')[0].replace(/_/g,' ').trim()||'Person';
   return b.trim()||'Person';
 }
 function getPerson(name){
@@ -663,17 +670,27 @@ function switchTab(k){
 }
 function reanalyze(){ stash(); Object.values(TS).forEach(x=>x.trials.forEach(t=>t.A=analyze(t))); save(); refreshAll(false); }
 function refreshAll(resetAB){
-  stash(); renderHead(); renderTrials(); fillSelects(resetAB); renderSettings(); renderKpis(); renderResults(); renderCmp(); renderAll(); renderDev(); renderSnaps(); syncScrub(); draw(); renderLive();
+  if(cur&&pfilter&&cur.pkey!==pfilter) pfilter=cur.pkey;
+  stash(); renderHead(); renderPBar(); renderTrials(); fillSelects(resetAB); renderSettings(); renderKpis(); renderResults(); renderCmp(); renderAll(); renderDev(); renderSnaps(); syncScrub(); draw(); renderLive();
 }
 function renderHead(){
   $('btnImport').textContent=TABS[tab].name+' importieren';
   $('nRueck').textContent=TS.rueck.trials.length; $('nRumpf').textContent=TS.rumpf.trials.length; $('nSquat').textContent=TS.squat.trials.length;
   const t=cur; $('src').textContent = t ? TABS[tab].name+' · '+Object.keys(persons).length+' Person(en), '+trials.length+' Versuch(e) · '+t.meta.device+(t.meta.date?' · '+t.meta.date:'')+' · '+t.fs+' Hz' : TABS[tab].name+' · noch keine Messung importiert';
 }
+const vis = () => pfilter ? trials.filter(t=>t.pkey===pfilter) : trials;
+function renderPBar(){
+  if(pfilter && !trials.some(t=>t.pkey===pfilter)) pfilter='';
+  const ps=Object.values(persons).filter(p=>trials.some(t=>t.pkey===p.key)).sort((a,b)=>a.name.localeCompare(b.name));
+  $('pBar').hidden=!trials.length;
+  $('pFilter').innerHTML=`<option value="">Alle Personen (${ps.length})</option>`+ps.map(p=>{ const n=trials.filter(t=>t.pkey===p.key).length; return `<option value="${esc(p.key)}">${esc(p.name)} (${n} Versuch${n>1?'e':''})</option>`; }).join('');
+  $('pFilter').value=pfilter;
+  $('pInfo').textContent=pfilter?'Kurven, Auswertung und Tabelle zeigen nur diese Person. Der Vergleich mit der Gruppe nutzt weiter alle.':'';
+}
 function renderTrials(){
   const el=$('trials');
   if(!trials.length){ el.innerHTML=`<div class="empty"><button class="btn-p" type="button" data-imp="1">${esc(TABS[tab].name)}-CSVs importieren</button><p>Mehrere Dateien gleichzeitig möglich (eine pro Person). Die Person wird aus dem Dateinamen erkannt, Dateien auch per Drag & Drop in diesen Reiter ziehen.</p></div>`; return; }
-  el.innerHTML=Object.values(persons).map(p=>{
+  el.innerHTML=Object.values(persons).filter(p=>!pfilter||p.key===pfilter).map(p=>{
     const ts=trials.filter(t=>t.pkey===p.key); if(!ts.length) return '';
     return `<div class="pg"><span class="pn">${esc(p.name)}</span>`+ts.map(t=>`<span class="chip${t===cur?' on':''}"><span class="sw" style="background:${t.color}"></span><button type="button" data-sel="${t.id}"><b>${esc(t.label)}</b> · ${esc(fmtF(t.A.r.Fmax))}</button><button type="button" class="x" data-del="${t.id}" aria-label="Entfernen">✕</button></span>`).join('')+'</div>';
   }).join('');
@@ -802,7 +819,7 @@ function renderAll(){
   const cols=[['pre','Vorsp.','F'],['Fmax','Fmax netto','F'],['pkRfd','Peak-RFD','R'],['R0_100','RFD 0–100','R'],['tPk','t Fmax','s']];
   const bestP={}; trials.forEach(t=>{ if(!bestP[t.pkey]||t.A.r.Fmax>bestP[t.pkey]) bestP[t.pkey]=t.A.r.Fmax; });
   let h=`<thead><tr><th>Person / Versuch</th><th>kg</th>${cols.map(c=>`<th>${c[1]} <span class="u">${KIND[c[2]].u()}</span></th>`).join('')}<th>Fmax <span class="u">N/kg</span></th>${anyM?'<th>Mmax <span class="u">Nm</span></th><th>Mmax <span class="u">Nm/kg</span></th>':''}</tr></thead><tbody>`;
-  const sorted=[...trials].sort((x,y)=>P(x).name.localeCompare(P(y).name)||x.label.localeCompare(y.label));
+  const sorted=vis().sort((x,y)=>P(x).name.localeCompare(P(y).name)||x.label.localeCompare(y.label));
   for(const t of sorted){ const p=P(t); h+=`<tr data-row="${t.id}" class="${t===cur?'sel':''}"><td>${t.A.r.Fmax===bestP[t.pkey]?'★ ':''}<b>${esc(p.name)}</b> · ${esc(t.label)}</td><td>${fx(p.mass,1)}</td>${cols.map(c=>`<td>${fx(val(t.A.r,c,p),KIND[c[2]].d())}</td>`).join('')}<td>${fx(t.A.r.Fmax/MS(p),2)}</td>${anyM?`<td>${L(p)>0?fx(t.A.r.Fmax*L(p),1):'–'}</td><td>${L(p)>0?fx(t.A.r.Fmax*L(p)/MS(p),2):'–'}</td>`:''}</tr>`; }
   $('tblAll').innerHTML=h+'</tbody>';
 }
@@ -981,6 +998,7 @@ const bind=(id,key,fn)=>$(id).addEventListener('change',e=>{ const v=e.target.va
 bind('sUnit','unit');
 [['sName','name'],['sMass','mass'],['sLever','lever'],['sAngle','angle']].forEach(([id,k])=>$(id).addEventListener('change',e=>{ if(!cur) return; const p=P(cur); p[k]=e.target.type==='number'?+e.target.value:e.target.value.trim()||p.name; savePerson(p); refreshAll(false); }));
 $('btnLeverAll').onclick=()=>{ if(!cur) return; const p=P(cur); Object.values(persons).forEach(q=>{ q.lever=p.lever; q.angle=p.angle; savePerson(q); }); refreshAll(false); };
+$('pFilter').onchange=e=>{ pfilter=e.target.value; if(pfilter && (!cur||cur.pkey!==pfilter)){ cur=trials.find(t=>t.pkey===pfilter)||cur; cmpId=''; if(cur) cursorT=cur.A.tOn+cur.A.r.tPk; } else if(!pfilter){} refreshAll(true); };
 $('sPerson').onchange=e=>{ const t=trials.find(x=>x.pkey===e.target.value); if(t){ cur=t; const o=trials.find(x=>x!==t&&x.pkey===t.pkey); cmpId=o?o.id:''; cursorT=t.A.tOn+t.A.r.tPk; refreshAll(true); } };
 $('tabs').addEventListener('click',e=>{ const b=e.target.closest('[data-tab]'); if(!b) return; const k=b.dataset.tab;
   if(k==='cmj'||k==='sj'){ showJump(k); return; }
@@ -1000,10 +1018,20 @@ async function showJump(k){
   $('src').textContent=(k==='cmj'?'Countermovement Jump':'Squat Jump')+' · CMJ Analyzer (Kraftmessplatte, ForceDecks-CSV oder VALD-Import)';
   try{
     const u=await jumpSrc(); let f=$('jFrame').querySelector('iframe');
-    if(!f){ $('jFrame').innerHTML=''; f=document.createElement('iframe'); f.title='CMJ Analyzer'; f.setAttribute('allow','fullscreen'); $('jFrame').appendChild(f); }
+    if(!f){ $('jFrame').innerHTML=''; f=document.createElement('iframe'); f.title='CMJ Analyzer'; f.setAttribute('allow','fullscreen'); $('jFrame').appendChild(f);
+      f.addEventListener('load',()=>{ f.contentWindow.postMessage({eb:'hello'},'*'); if(jPerson) f.contentWindow.postMessage({eb:'person',name:jPerson},'*'); }); }
     f.src=u+'#embed='+k;
   }catch(e){ $('jFrame').innerHTML='<p class="empty-note">Der Analyzer konnte nicht geladen werden ('+esc(e.message)+'). Bitte einen aktuellen Browser (Chrome, Edge, Firefox, Safari ab 16.4) verwenden.</p>'; }
 }
+let jPersons=[], jPerson='';
+addEventListener('message',e=>{
+  const f=$('jFrame').querySelector('iframe'); if(!f||e.source!==f.contentWindow||!e.data||e.data.eb!=='persons') return;
+  jPersons=Array.isArray(e.data.list)?e.data.list:[]; if(jPerson&&!jPersons.some(p=>p.name===jPerson)) jPerson='';
+  $('jPerson').innerHTML=`<option value="">Alle Personen (${jPersons.length})</option>`+jPersons.map(p=>`<option value="${esc(p.name)}">${esc(p.name)} (${+p.n} Datei${p.n>1?'en':''})</option>`).join('');
+  $('jPerson').value=jPerson;
+  $('jInfo').textContent=jPerson?'History Files, File Manager und Analyse zeigen nur diese Person.':(jPersons.length?'Person wählen, um nur deren Sprünge zu sehen.':'Noch keine Dateien im Analyzer.');
+});
+$('jPerson').onchange=e=>{ jPerson=e.target.value; const f=$('jFrame').querySelector('iframe'); if(f) f.contentWindow.postMessage({eb:'person',name:jPerson},'*'); $('jInfo').textContent=jPerson?'History Files, File Manager und Analyse zeigen nur diese Person.':'Person wählen, um nur deren Sprünge zu sehen.'; };
 function showIso(){ if($('isoView').hidden){ $('isoView').hidden=false; $('jumpView').hidden=true; document.querySelector('.top .acts').style.visibility=''; renderHead(); requestAnimationFrame(draw); } }
 $('tblAll').addEventListener('click',e=>{ const r=e.target.closest('[data-row]'); if(!r) return; cur=trials.find(t=>t.id===r.dataset.row); if(cmpId===cur.id) cmpId=''; cursorT=cur.A.tOn+cur.A.r.tPk; refreshAll(false); });
 ['sFc','sWin','sRoll','sOn'].forEach(id=>$(id).addEventListener('change',e=>{ const k={sFc:'fc',sWin:'win',sRoll:'roll',sOn:'on'}[id]; S[k]=e.target.type==='number'?Math.max(0,+e.target.value):e.target.value; reanalyze(); }));

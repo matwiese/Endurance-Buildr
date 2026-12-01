@@ -2145,7 +2145,7 @@ const state = {
   months: new Map(),      // Erholungsmonat je Sprung (Facette → Eingabe)
   parSet: "vald"          // "vald" = ForceDecks-Metriken, "lit" = Literatur-Parameter
 };
-const sortedNames = () => [...state.files.keys()].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+const sortedNames = () => [...state.files.keys()].filter(n => !window.__ebFilter || window.__ebFilter(n)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
 // Name aus dem Dateinamen („Vorname_Nachname-Drop_Jump-2026.11.03-…csv“ → „Vorname Nachname“); null, wenn der Dateiname keinen Namen enthält
 const athleteFromFile = name => {
   const seg = String(name || "").replace(/\.[a-z0-9]+$/i, "").split("-")[0].replace(/_+/g, " ").trim();
@@ -6543,6 +6543,31 @@ function fmtDate(s, short = false) {
   all.forEach(f => state.files.set(f.name, f.text));
   refreshTables();
 })();
+
+/* ===== Endurance-Buildr: Personenauswahl aus der umgebenden App (postMessage) ===== */
+{
+  const ebName = n => athleteFromFile(n) || "(ohne Namen)";
+  let ebPerson = "";
+  const ebSend = () => {
+    if (parent === window) return;
+    const cnt = {}; for (const n of state.files.keys()) { const p = ebName(n); cnt[p] = (cnt[p] || 0) + 1; }
+    parent.postMessage({ eb: "persons", list: Object.entries(cnt).map(([name, n]) => ({ name, n })).sort((a, b) => a.name.localeCompare(b.name)), current: ebPerson }, "*");
+  };
+  const ebRefresh = refreshTables;
+  refreshTables = function () { ebRefresh(); ebSend(); };
+  addEventListener("message", e => {
+    if (e.source !== parent || !e.data || typeof e.data !== "object") return;
+    if (e.data.eb === "hello") { ebSend(); return; }
+    if (e.data.eb !== "person") return;
+    ebPerson = String(e.data.name || "");
+    window.__ebFilter = ebPerson ? (n => ebName(n) === ebPerson) : null;
+    if (ebPerson) for (const n of state.files.keys()) if (ebName(n) === ebPerson) state.histSel.add(n);
+    $("#athlete").value = ebPerson && ebPerson !== "(ohne Namen)" ? ebPerson : ""; state.athleteAuto = null; syncWho();
+    refreshTables();
+    const any = sortedNames().some(n => state.histSel.has(n));
+    if (any) $("#go").click(); else { state.data = null; renderPlots(); }
+  });
+}
 })();
 
 </script>
