@@ -207,7 +207,7 @@ details summary{cursor:pointer;font-weight:600}
 </div>
 <div id="isoView">
   <section class="card vald" id="valdCard" hidden aria-label="VALD-Import">
-    <div class="vhead"><h2>VALD-Import <span class="vto" id="vTo"></span> <span class="vto">· App-Version 2026-12-01 10:18</span></h2><button type="button" id="vClose" aria-label="Schließen">✕</button></div>
+    <div class="vhead"><h2>VALD-Import <span class="vto" id="vTo"></span> <span class="vto">· App-Version 2026-12-01 10:20</span></h2><button type="button" id="vClose" aria-label="Schließen">✕</button></div>
     <div class="vrow">
       <label>VALD-Bridge<input id="vUrl" type="text" spellcheck="false"></label>
       <button type="button" class="btn-p" id="vConnect">Verbinden</button>
@@ -235,7 +235,7 @@ details summary{cursor:pointer;font-weight:600}
         <label>Testart (VALD-Kürzel)<input id="vType" type="text" list="vTypes" placeholder="leer = alle"></label>
         <label>&nbsp;<button type="button" class="btn-p" id="vSearch">Tests suchen</button></label>
       </div>
-      <datalist id="vTypes"><option value="ISBSQT">Isometric Belt Squat</option><option value="ISOSQT">Isometric Squat</option><option value="IMTP">Isometric Mid-Thigh Pull</option><option value="ISOT">Isometric Test</option><option value="ISBSQT,ISOSQT,IMTP,ISOT">alle isometrischen</option></datalist>
+      <datalist id="vTypes"><option value="IBSQT">Isometric Belt Squat</option><option value="ISOSQT">Isometric Squat</option><option value="IMTP">Isometric Mid-Thigh Pull</option><option value="ISOT">Isometric Test</option><option value="IBSQT,ISOSQT,IMTP,ISOT">alle isometrischen</option></datalist>
       <div class="scroll"><table id="vTbl"></table></div>
       <div class="vrow" style="margin-top:10px"><button type="button" class="btn-p" id="vImport" disabled>Ausgewählte importieren</button><span class="vst" id="vBusy"></span></div>
     </div>
@@ -385,7 +385,7 @@ details summary{cursor:pointer;font-weight:600}
     </section>
   </div>
 
-  <p class="foot">App-Version 2026-12-01 10:18. Vorspannung: Der erste Messwert (t = 0) wird als nicht vermeidbare Vorspannung von allen Kraftwerten abgezogen (Nettowerte), der Aufnahmebeginn gilt als Onset. RFD-Werte ändern sich dadurch nicht, Kraft bei x ms, Fmax, Impuls und %-Fmax-Schwellen schon. Berechnung lokal im Browser, keine Daten verlassen das Gerät. Kraft intern in N (1 kg = 9,80665 N). Drehmoment M = F · Hebelarm · sin(Zugwinkel). RFD-Fenster ab Onset, Kraftwerte linear interpoliert. Personenname wird aus dem Kinvent-Dateinamen gelesen (Teil vor dem Datum, z. B. „…_Gast_27Nov26_…“), der Testname im Dateinamen wird ignoriert. Beispieldaten: Messung „Gast“ vom 27.11.2026.</p>
+  <p class="foot">App-Version 2026-12-01 10:20. Vorspannung: Der erste Messwert (t = 0) wird als nicht vermeidbare Vorspannung von allen Kraftwerten abgezogen (Nettowerte), der Aufnahmebeginn gilt als Onset. RFD-Werte ändern sich dadurch nicht, Kraft bei x ms, Fmax, Impuls und %-Fmax-Schwellen schon. Berechnung lokal im Browser, keine Daten verlassen das Gerät. Kraft intern in N (1 kg = 9,80665 N). Drehmoment M = F · Hebelarm · sin(Zugwinkel). RFD-Fenster ab Onset, Kraftwerte linear interpoliert. Personenname wird aus dem Kinvent-Dateinamen gelesen (Teil vor dem Datum, z. B. „…_Gast_27Nov26_…“), der Testname im Dateinamen wird ignoriert. Beispieldaten: Messung „Gast“ vom 27.11.2026.</p>
 </div>
 </div>
 </main>
@@ -6170,8 +6170,8 @@ const V = (()=>{ const local=/^https?:$/.test(location.protocol)&&/^(localhost|1
   const iso=x=>x.toISOString().slice(0,10);
   return { url: local?location.origin:(S.vUrl||'http://127.0.0.1:8787'), status:null, tenants:[], groups:[], profiles:[], tests:null, sel:new Set(), busy:false,
     tenantId:S.vTenant||'', from:iso(new Date(Date.now()-90*864e5)), to:iso(new Date()), type:'' }; })();
-const VTYPE_DEFAULT={squat:'ISBSQT', rueck:'', rumpf:''};
-const vTypeOf=k=>{ const m=S.vTypes||{}; return k in m ? m[k] : (VTYPE_DEFAULT[k]||''); };
+const VTYPE_DEFAULT={squat:'IBSQT', rueck:'', rumpf:''};
+const vTypeOf=k=>{ const m=S.vTypes||{}; let v=k in m ? m[k] : (VTYPE_DEFAULT[k]||''); if(/ISBSQT/.test(v)) v=v.replace(/ISBSQT/g,'IBSQT'); return v; };
 async function bridge(pq){
   let r; try{ r=await fetch(V.url.replace(/\/$/,'')+pq,{cache:'no-store'}); }
   catch{ throw new Error('Bridge nicht erreichbar unter '+V.url+'. Läuft die VALD-Bridge (start-windows.bat / start-mac.command)? Die online veröffentlichte App kann keine lokale Bridge erreichen, bitte die heruntergeladene Datei oder http://127.0.0.1:8787 verwenden.'); }

@@ -73,7 +73,7 @@ Hinweise:
 - **Zeitraum:** Die VALD-API filtert Tests nach dem *Änderungsdatum*. Die Bridge filtert zusätzlich nach dem **Aufnahmedatum** im gewählten Zeitraum.
 - **Gruppe:** Die Bridge holt die Athlet:innen der Gruppe und behält nur deren Tests.
 - **Rohdaten:** Jede ForceDecks-Aufnahme enthält alle Wiederholungen eines Tests. Die Bridge schneidet sie anhand der Trial-Zeiten in einzelne Sprünge, mit 1,5 s Wiegephase davor und 1,0 s danach; einstellbar in `.env`. Jeder Sprung wird als CSV im ForceDecks-Stil an die App gegeben.
-- **Testarten:** Die Testart-Kürzel kommen direkt aus VALD (z. B. **`ISBSQT` Isometric Belt Squat**, `ISOSQT` Isometric Squat, `IMTP` Isometric Mid-Thigh Pull, `ISOT` Isometric Test). Unter welchem Kürzel euer Belt Squat in VALD gespeichert ist, zeigt die Trefferliste bei „Alle Testarten“ in der Spalte *Testart*.
+- **Testarten:** Die Testart-Kürzel kommen direkt aus VALD (z. B. **`IBSQT` Isometric Belt Squat**, `ISOSQT` Isometric Squat, `IMTP` Isometric Mid-Thigh Pull, `ISOT` Isometric Test). Unter welchem Kürzel euer Belt Squat in VALD gespeichert ist, zeigt die Trefferliste bei „Alle Testarten“ in der Spalte *Testart*.
 - **Isometrie:** Die 1,5 s vor dem Trial-Start dienen als Ruhephase. Die App zieht daraus Körpergewicht/Vorspannung ab und setzt den Onset automatisch.
 - **Rate Limit:** Bei zu vielen Anfragen (Antwort 429) wartet die Bridge automatisch und versucht es erneut.
 
