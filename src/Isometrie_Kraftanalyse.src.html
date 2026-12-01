@@ -161,6 +161,8 @@ td.u{color:var(--ink2);font-size:12.5px;text-align:left}
 .vlog .err{color:var(--red)}
 .vlog .ok{color:var(--green)}
 #vTbl td,#vTbl th{text-align:left}
+#vTbl td.u{white-space:normal;line-height:1.9}
+.vtype{min-height:32px;padding:3px 10px;font-size:13px;margin:2px 0}
 #vTbl td:first-child{width:28px}
 @media(max-width:900px){.vgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 details summary{cursor:pointer;font-weight:600}
@@ -1088,7 +1090,12 @@ function renderVald(){
 function renderVTests(){
   const T=V.tests;
   if(!T){ $('vTbl').innerHTML='<tr><td class="u" colspan="5">Filter setzen und „Tests suchen“.</td></tr>'; $('vImport').disabled=true; return; }
-  if(!T.length){ $('vTbl').innerHTML='<tr><td class="u" colspan="5">Keine Tests gefunden. Zeitraum oder Testart prüfen (leer = alle Testarten).</td></tr>'; $('vImport').disabled=true; return; }
+  if(!T.length){
+    const oneDay=V.from===V.to, ty=V.types?Object.entries(V.types).sort((a,b)=>b[1]-a[1]):[];
+    let h='<tr><td class="u" colspan="5">';
+    if(ty.length && V.type) h+=`Keine Tests mit Testart <b>${esc(V.type)}</b>. Im Zeitraum gibt es für diese Auswahl aber ${V.total} Test(s) mit diesen VALD-Kürzeln, zum Übernehmen anklicken: `+ty.map(([k,n])=>`<button type="button" class="vtype" data-vtype="${esc(k)}">${esc(k)} (${n})</button>`).join(' ')+` <button type="button" class="vtype" data-vtype="">alle</button>`;
+    else h+='Keine Tests im gewählten Zeitraum'+(oneDay?' (<b>Von und Bis sind derselbe Tag</b>)':'')+' für diese Auswahl. Zeitraum erweitern'+($('vAth').value?' oder eine andere Person wählen':'')+'.'+(oneDay?' <button type="button" class="vtype" data-vrange="90">letzte 90 Tage</button> <button type="button" class="vtype" data-vrange="365">letztes Jahr</button>':'');
+    $('vTbl').innerHTML=h+'</td></tr>'; $('vImport').disabled=true; return; }
   $('vTbl').innerHTML=`<thead><tr><th><input type="checkbox" id="vAll"${V.sel.size===T.length?' checked':''} aria-label="Alle auswählen"></th><th>Athlet/in</th><th>Testart</th><th>Datum</th><th>Gewicht</th></tr></thead><tbody>`+
     T.map(t=>`<tr><td><input type="checkbox" data-vt="${esc(t.testId)}"${V.sel.has(t.testId)?' checked':''} aria-label="auswählen"></td><td>${esc(t.athlete)}</td><td><b>${esc(t.testType)}</b></td><td>${esc(new Date(t.recordedDateUtc).toLocaleString('de-AT',{dateStyle:'medium',timeStyle:'short'}))}</td><td>${t.weight>0?fx(t.weight,1)+' kg':'–'}</td></tr>`).join('')+'</tbody>';
   $('vImport').disabled=!V.sel.size; $('vImport').textContent=`${V.sel.size} Test(s) in „${TABS[tab].name}“ importieren`;
@@ -1120,8 +1127,15 @@ $('vSearch').onclick=()=>vRun('Suche Tests …',async()=>{
   if(!V.tenantId) throw new Error('Kein Tenant verfügbar. Zuerst „Verbinden“ (VALD-Zugangsdaten in der Bridge nötig).');
   const qs=new URLSearchParams({tenantId:V.tenantId, from:V.from, to:V.to});
   if($('vGroup').value) qs.set('groupId',$('vGroup').value); if($('vAth').value) qs.set('profileId',$('vAth').value); if(V.type) qs.set('testType',V.type);
-  V.tests=(await bridge('/api/tests?'+qs)).tests||[]; V.sel=new Set(V.tests.map(t=>t.testId));
-  vLog(`${V.tests.length} Test(s) gefunden`,'ok'); renderVTests();
+  const j=await bridge('/api/tests?'+qs); V.tests=j.tests||[]; V.types=j.types||null; V.total=j.totalInRange; V.sel=new Set(V.tests.map(t=>t.testId));
+  if(V.types){ const known=[...$('vTypes').options].map(o=>o.value); Object.keys(V.types).forEach(k=>{ if(!known.includes(k)){ const o=document.createElement('option'); o.value=k; $('vTypes').appendChild(o); } }); }
+  vLog(`${V.tests.length} Test(s) gefunden`+(V.types&&!V.tests.length&&V.total?` · im Zeitraum vorhanden: ${Object.entries(V.types).map(([k,n])=>k+' ('+n+')').join(', ')}`:''),'ok'); renderVTests();
+});
+$('vTbl').addEventListener('click',e=>{
+  const b=e.target.closest('[data-vtype],[data-vrange]'); if(!b) return;
+  if(b.dataset.vrange){ const d=new Date(Date.now()-(+b.dataset.vrange)*864e5); V.from=d.toISOString().slice(0,10); $('vFrom').value=V.from; }
+  else { V.type=b.dataset.vtype; $('vType').value=V.type; S.vType=V.type; save(); }
+  $('vSearch').click();
 });
 $('vTbl').addEventListener('change',e=>{ const c=e.target; if(c.id==='vAll'){ V.sel=c.checked?new Set(V.tests.map(t=>t.testId)):new Set(); } else if(c.dataset.vt){ c.checked?V.sel.add(c.dataset.vt):V.sel.delete(c.dataset.vt); } renderVTests(); });
 $('vImport').onclick=()=>vRun('Importiere …',async()=>{

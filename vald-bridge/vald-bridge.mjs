@@ -276,11 +276,14 @@ const server = http.createServer(async (req, res) => {
       const pById = new Map(profiles.map(p => [p.id, p]));
       let tests = await API.tests(tenantId, { from, to, profileId: q.profileId || null });
       if (q.groupId) tests = tests.filter(t => pById.has(t.profileId));
-      if (q.testType) { const want = q.testType.toUpperCase().split(","); tests = tests.filter(t => want.includes(String(t.testType).toUpperCase())); }
+      /* Testarten im Zeitraum (vor dem Testart-Filter): damit die App bei 0 Treffern zeigen kann, welche Kürzel es gibt */
+      const types = {}; for (const t of tests) { const k = String(t.testType || "?").toUpperCase(); types[k] = (types[k] || 0) + 1; }
+      const totalInRange = tests.length;
+      if (q.testType) { const want = q.testType.toUpperCase().split(",").map(x => x.trim()).filter(Boolean); tests = tests.filter(t => want.includes(String(t.testType).toUpperCase())); }
       const all = q.groupId ? await API.profiles(tenantId) : profiles, pAll = new Map(all.map(p => [p.id, p]));
       tests.sort((a, b) => b.recordedDateUtc.localeCompare(a.recordedDateUtc));
       return json(res, 200, { tests: tests.map(t => ({ testId: t.testId, profileId: t.profileId, athlete: pAll.get(t.profileId)?.name || "(unbekannt)", testType: t.testType,
-        recordedDateUtc: t.recordedDateUtc, recordedDateOffset: t.recordedDateOffset, notes: t.notes || "", weight: t.weight })) }, origin);
+        recordedDateUtc: t.recordedDateUtc, recordedDateOffset: t.recordedDateOffset, notes: t.notes || "", weight: t.weight })), types, totalInRange }, origin);
     }
     if (u.pathname === "/api/import") {
       const tenantId = req2(q, "tenantId"), testId = req2(q, "testId");
