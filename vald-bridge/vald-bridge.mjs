@@ -202,7 +202,7 @@ const enc = encodeURIComponent;
 // ---------- Testarten (ForceDecks-Kürzel → lesbarer Name wie im CSV-Export) ----------
 const TEST_NAMES = { CMJ: "Countermovement_Jump", SJ: "Squat_Jump", SLJ: "Single_Leg_Jump", DJ: "Drop_Jump", SLDJ: "Single_Leg_Drop_Jump",
   ABCMJ: "Abalakov_Countermovement_Jump", HJ: "Hop_Test", SLHJ: "Single_Leg_Hop_Test", LAH: "Land_And_Hold", SLLAH: "Single_Leg_Land_And_Hold",
-  IMTP: "Isometric_Mid_Thigh_Pull", SLIMTP: "Single_Leg_Isometric_Mid_Thigh_Pull", ISOSQT: "Isometric_Squat", SLISOSQT: "Single_Leg_Isometric_Squat", ISOT: "Isometric_Test", SLISOT: "Single_Leg_Isometric_Test" };
+  IMTP: "Isometric_Mid_Thigh_Pull", SLIMTP: "Single_Leg_Isometric_Mid_Thigh_Pull", ISBSQT: "Isometric_Belt_Squat", ISOSQT: "Isometric_Squat", SLISOSQT: "Single_Leg_Isometric_Squat", ISOT: "Isometric_Test", SLISOT: "Single_Leg_Isometric_Test" };
 const testName = code => TEST_NAMES[code] || String(code || "Test").replace(/\W+/g, "_");
 
 // ---------- Rohdaten → CSV je Trial (ForceDecks-Stil, von der App direkt lesbar) ----------
@@ -341,7 +341,7 @@ function mockApi(dir) {
   const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter(f => /\.csv$/i.test(f)) : [];
   const parseName = f => { const m = /^(.+?)-(.+?)-(\d{4})_(\d\d)_(\d\d)-(\d\d)_(\d\d)_(\d\d)-Trial(\d+)/.exec(f);
     return m ? { athlete: m[1].replace(/_/g, " "), type: m[2], date: `${m[3]}-${m[4]}-${m[5]}T${m[6]}:${m[7]}:${m[8]}.000Z`, trial: +m[9] } : { athlete: "Demo", type: "Countermovement_Jump", date: "2026-01-01T10:00:00.000Z", trial: 1 }; };
-  const code = t => /mid.?thigh|imtp/i.test(t) ? "IMTP" : /iso.*squat|belt/i.test(t) ? "ISOSQT" : /isometric|^iso/i.test(t) ? "ISOT" :
+  const code = t => /mid.?thigh|imtp/i.test(t) ? "IMTP" : /belt/i.test(t) ? "ISBSQT" : /iso.*squat/i.test(t) ? "ISOSQT" : /isometric|^iso/i.test(t) ? "ISOT" :
     /single_leg_jump/i.test(t) ? "SLJ" : /squat/i.test(t) ? "SJ" : /drop/i.test(t) ? "DJ" : "CMJ";
   const items = files.map((f, i) => ({ f, i, ...parseName(f) }));
   const athletes = [...new Set(items.map(x => x.athlete))];

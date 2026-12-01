@@ -235,7 +235,7 @@ details summary{cursor:pointer;font-weight:600}
         <label>Testart (VALD-Kürzel)<input id="vType" type="text" list="vTypes" placeholder="leer = alle"></label>
         <label>&nbsp;<button type="button" class="btn-p" id="vSearch">Tests suchen</button></label>
       </div>
-      <datalist id="vTypes"><option value="ISOSQT">Isometric Squat</option><option value="IMTP">Isometric Mid-Thigh Pull</option><option value="ISOT">Isometric Test</option><option value="ISOSQT,IMTP,ISOT">alle isometrischen</option></datalist>
+      <datalist id="vTypes"><option value="ISBSQT">Isometric Belt Squat</option><option value="ISOSQT">Isometric Squat</option><option value="IMTP">Isometric Mid-Thigh Pull</option><option value="ISOT">Isometric Test</option><option value="ISBSQT,ISOSQT,IMTP,ISOT">alle isometrischen</option></datalist>
       <div class="scroll"><table id="vTbl"></table></div>
       <div class="vrow" style="margin-top:10px"><button type="button" class="btn-p" id="vImport" disabled>Ausgewählte importieren</button><span class="vst" id="vBusy"></span></div>
     </div>
@@ -1066,7 +1066,9 @@ $('btnSample').onclick=()=>{ if(trials.some(t=>t.sample)) return; const l=parseF
 const V = (()=>{ const local=/^https?:$/.test(location.protocol)&&/^(localhost|127\.0\.0\.1)$/.test(location.hostname);
   const iso=x=>x.toISOString().slice(0,10);
   return { url: local?location.origin:(S.vUrl||'http://127.0.0.1:8787'), status:null, tenants:[], groups:[], profiles:[], tests:null, sel:new Set(), busy:false,
-    tenantId:S.vTenant||'', from:iso(new Date(Date.now()-90*864e5)), to:iso(new Date()), type:S.vType??'' }; })();
+    tenantId:S.vTenant||'', from:iso(new Date(Date.now()-90*864e5)), to:iso(new Date()), type:'' }; })();
+const VTYPE_DEFAULT={squat:'ISBSQT', rueck:'', rumpf:''};
+const vTypeOf=k=>{ const m=S.vTypes||{}; return k in m ? m[k] : (VTYPE_DEFAULT[k]||''); };
 async function bridge(pq){
   let r; try{ r=await fetch(V.url.replace(/\/$/,'')+pq,{cache:'no-store'}); }
   catch{ throw new Error('Bridge nicht erreichbar unter '+V.url+'. Läuft die VALD-Bridge (start-windows.bat / start-mac.command)? Die online veröffentlichte App kann keine lokale Bridge erreichen, bitte die heruntergeladene Datei oder http://127.0.0.1:8787 verwenden.'); }
@@ -1078,7 +1080,7 @@ async function vRun(label,fn){ if(V.busy) return; V.busy=true; $('vBusy').textCo
 const vOpt=(list,val,first)=>(first?`<option value="">${esc(first)}</option>`:'')+list.map(x=>`<option value="${esc(x.id)}"${x.id===val?' selected':''}>${esc(x.name)}</option>`).join('');
 function vAthOpts(){ const q=$('vQ').value.trim().toLowerCase(), cur0=$('vAth').value, fl=V.profiles.filter(p=>!q||p.name.toLowerCase().includes(q)); $('vAth').innerHTML=vOpt(fl,cur0,`Alle Athlet:innen (${fl.length})`); }
 function renderVald(){
-  $('vTo').textContent='→ Reiter '+TABS[tab].name; $('vUrl').value=V.url;
+  $('vTo').textContent='→ Reiter '+TABS[tab].name; $('vUrl').value=V.url; V.type=vTypeOf(tab);
   const noCred=V.status&&!V.status.credentials;
   $('vStatus').textContent=!V.status?'nicht verbunden':noCred?'⚠ Bridge läuft, aber keine Zugangsdaten (.env)':('✓ verbunden'+(V.status.mock?' · Testbetrieb (Demo-Daten)':' · Region '+V.status.region)); $('vStatus').className='vst'+(V.status&&!noCred?' ok':'');
   $('vConnect').textContent=V.status?'Neu verbinden':'Verbinden'; $('vHelp').hidden=!!V.status&&!noCred; $('vForm').hidden=!V.status||noCred;
@@ -1122,9 +1124,11 @@ $('vTenant').onchange=e=>{ V.tenantId=e.target.value; vRun('Lade Tenant …',asy
 $('vGroup').onchange=e=>vRun('Lade Gruppe …',async()=>{ const g=e.target.value; V.profiles=(await bridge('/api/profiles?tenantId='+encodeURIComponent(V.tenantId)+(g?'&groupId='+encodeURIComponent(g):''))).profiles||[]; vAthOpts(); });
 $('vQ').addEventListener('input',vAthOpts);
 $('vFrom').onchange=e=>V.from=e.target.value; $('vToD').onchange=e=>V.to=e.target.value;
-$('vType').onchange=e=>{ V.type=e.target.value.replace(/\s+/g,'').toUpperCase(); e.target.value=V.type; S.vType=V.type; save(); };
+const vSetType=v=>{ V.type=String(v||'').replace(/\s+/g,'').toUpperCase(); $('vType').value=V.type; S.vTypes=Object.assign({},S.vTypes,{[tab]:V.type}); save(); };
+$('vType').onchange=e=>vSetType(e.target.value);
 $('vSearch').onclick=()=>vRun('Suche Tests …',async()=>{
   if(!V.tenantId) throw new Error('Kein Tenant verfügbar. Zuerst „Verbinden“ (VALD-Zugangsdaten in der Bridge nötig).');
+  vSetType($('vType').value); V.from=$('vFrom').value||V.from; V.to=$('vToD').value||V.to;
   const qs=new URLSearchParams({tenantId:V.tenantId, from:V.from, to:V.to});
   if($('vGroup').value) qs.set('groupId',$('vGroup').value); if($('vAth').value) qs.set('profileId',$('vAth').value); if(V.type) qs.set('testType',V.type);
   const j=await bridge('/api/tests?'+qs); V.tests=j.tests||[]; V.types=j.types||null; V.total=j.totalInRange; V.sel=new Set(V.tests.map(t=>t.testId));
@@ -1134,7 +1138,7 @@ $('vSearch').onclick=()=>vRun('Suche Tests …',async()=>{
 $('vTbl').addEventListener('click',e=>{
   const b=e.target.closest('[data-vtype],[data-vrange]'); if(!b) return;
   if(b.dataset.vrange){ const d=new Date(Date.now()-(+b.dataset.vrange)*864e5); V.from=d.toISOString().slice(0,10); $('vFrom').value=V.from; }
-  else { V.type=b.dataset.vtype; $('vType').value=V.type; S.vType=V.type; save(); }
+  else vSetType(b.dataset.vtype);
   $('vSearch').click();
 });
 $('vTbl').addEventListener('change',e=>{ const c=e.target; if(c.id==='vAll'){ V.sel=c.checked?new Set(V.tests.map(t=>t.testId)):new Set(); } else if(c.dataset.vt){ c.checked?V.sel.add(c.dataset.vt):V.sel.delete(c.dataset.vt); } renderVTests(); });
