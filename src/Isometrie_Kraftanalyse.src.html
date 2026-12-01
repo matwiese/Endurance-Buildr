@@ -1,0 +1,1133 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>Isometrie Kraft-Zeit-Analyse</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600;700&display=swap">
+<style>
+/* VOICE work – Labor-/Leistungsdiagnostik-Werkzeug
+   IDEA ein Messprotokoll eines Kraftlabors: Kurve groß, Werte daneben wie auf einem Messgerät-Display
+   PICTURE die Kraft-Zeit-Kurve mit RFD-Kurve darunter, Cursor/Zeitleiste spielt die Messung ab
+   COLOUR weißes Papier, Tinte #12161B, Rot (Kraft), Navy (RFD), Gold (Marker)
+   TYPE Barlow Condensed 700 + Inter
+   LAYOUT Laptop: Kurve 2/3 links, Live-Werte rechts; Telefon: Kurve, Zeitleiste, Live-Werte, Endwerte */
+:root{color-scheme:light dark;
+  --bg:light-dark(#EDEFF2,#0E1216);--card:light-dark(#FFFFFF,#161C22);--ink:light-dark(#12161B,#E9EDF1);--ink2:light-dark(#4A555F,#9AA6B2);
+  --line:light-dark(#D5DAE0,#2A333C);--soft:light-dark(#F3F5F7,#1C232A);
+  --red:light-dark(#D8232A,#FF5A5F);--navy:light-dark(#1B3A5C,#7FB0E6);--gold:light-dark(#C98A04,#F0B43A);--green:light-dark(#2E7D4F,#5FC88A);--grey:light-dark(#8B97A3,#6C7884);--chL:light-dark(#1F6FD1,#6AA8FF);--chR:light-dark(#E8730C,#FF9F45);--tot:light-dark(#5F6873,#AEB8C2);
+  --disp:"Barlow Condensed","Arial Narrow",Arial,sans-serif;--body:"Inter",system-ui,-apple-system,"Segoe UI",Arial,sans-serif}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 var(--body);overflow-x:clip;-webkit-font-smoothing:antialiased}
+.band{padding-left:max(3vw,16px,env(safe-area-inset-left,0px));padding-right:max(3vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1380px;margin:0 auto}
+h1,h2,h3{font-family:var(--disp);font-weight:700;margin:0;line-height:1.05;letter-spacing:.005em}
+.top{background:#12161B;color:#fff;border-bottom:4px solid #D8232A;padding-block:18px 0}
+.top .wrap{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end;justify-content:space-between}
+.top h1{font-size:clamp(30px,4vw,44px)}
+.top p{margin:4px 0 0;color:#9AA6B2;font-size:13.5px}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer;border-radius:3px;border:1px solid var(--line);background:var(--card);padding:9px 14px;font-weight:600;font-size:14px;min-height:40px}
+button:hover{border-color:var(--ink)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.btn-p{background:#D8232A;border-color:#D8232A;color:#fff}
+.btn-p:hover{background:#B31C22;border-color:#B31C22}
+.btn-d{background:transparent;color:#fff;border-color:#4C5764}
+.btn-d:hover{border-color:#fff}
+main{padding-block:16px 40px}
+.trials{display:flex;gap:8px 18px;flex-wrap:wrap;align-items:flex-start;margin-bottom:14px}
+.pg{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.pg>.pn{font-family:var(--disp);font-size:17px;font-weight:700;margin-right:2px}
+.tabs{display:flex;gap:2px;flex-wrap:wrap;margin-top:12px;max-width:1380px;margin-inline:auto}
+.tab{background:transparent;color:#95A2AE;border:0;border-bottom:3px solid transparent;border-radius:0;padding:10px 18px;min-height:44px;font-family:var(--disp);font-size:19px;letter-spacing:.04em;font-weight:700}
+.tab:hover{color:#fff;border-color:transparent;border-bottom-color:#4C5764}
+.tab[aria-selected=true]{color:#fff;border-bottom-color:#D8232A}
+.tab small{font-family:var(--body);font-size:12px;font-weight:600;background:#2B333C;color:#C9D1D9;border-radius:9px;padding:1px 7px;margin-left:6px;vertical-align:2px}
+.empty{display:flex;flex-wrap:wrap;gap:12px;align-items:center;background:var(--card);border:2px dashed var(--line);border-radius:4px;padding:16px 18px;width:100%}
+.empty p{margin:0;color:var(--ink2);font-size:14px;flex:1 1 260px}
+tr.sel td{background:var(--soft)}
+#tblAll tbody tr{cursor:pointer}
+#tblAll td:first-child{white-space:nowrap}
+.chip{display:flex;align-items:center;gap:8px;padding:6px 6px 6px 12px;background:var(--card);border:1px solid var(--line);border-radius:3px;font-size:13.5px}
+.chip b{font-weight:600}
+.chip .sw{width:10px;height:10px;border-radius:50%}
+.chip.on{border-color:var(--red);box-shadow:inset 0 0 0 1px var(--red)}
+.chip button{min-height:28px;padding:2px 8px;border:0;background:transparent;font-size:13px}
+.chip .x{color:var(--ink2)}
+.empty-note{color:var(--ink2);font-size:14px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:14px;align-items:start}
+.card{background:var(--card);border:1px solid var(--line);border-radius:4px;padding:16px}
+.card h2{font-size:22px;margin-bottom:10px}
+.card h3{font-size:18px;margin:14px 0 8px}
+.chart-head{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:baseline;margin-bottom:6px}
+.chart-head h2{margin:0}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--ink2)}
+.legend i{display:inline-block;width:16px;height:3px;vertical-align:middle;margin-right:5px;border-radius:2px}
+.fig{position:relative;height:min(46vh,430px);min-height:280px;touch-action:none;cursor:crosshair}
+.fig.small{height:min(22vh,190px);min-height:140px;margin-top:4px}
+.fig canvas{position:absolute;inset:0;width:100%;height:100%}
+.player{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;gap:10px;align-items:center;margin-top:10px}
+.player .btns{display:flex;gap:6px}
+.player button{min-width:44px;padding:8px 10px}
+#play{background:var(--ink);color:var(--card);border-color:var(--ink);min-width:92px}
+input[type=range]{width:100%;accent-color:#D8232A;height:32px}
+.tread{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap;font-size:14px}
+.viewbar{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;align-items:center;font-size:13.5px;color:var(--ink2)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:3px;overflow:hidden}
+.seg button{border:0;border-radius:0;min-height:34px;padding:5px 11px;font-size:13px;background:var(--card)}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--card)}
+label.ck{display:inline-flex;gap:6px;align-items:center;white-space:nowrap;margin-left:6px}
+.live{position:sticky;top:10px}
+.phase{display:inline-block;font-size:12.5px;font-weight:600;padding:3px 9px;border-radius:3px;background:var(--soft);margin-bottom:8px}
+.lv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:3px;overflow:hidden}
+.lv div{background:var(--card);padding:9px 10px}
+.lv span{display:block;font-size:12.5px;color:var(--ink2);line-height:1.25}
+.lv b{display:block;font-family:var(--disp);font-size:27px;line-height:1.1;font-variant-numeric:tabular-nums;white-space:nowrap}
+.lv b small{font-family:var(--body);font-size:12px;font-weight:500;color:var(--ink2);margin-left:3px}
+.lv .big{grid-column:1/-1}
+.lv .big b{font-size:40px;color:var(--red)}
+.lv .rfd b{color:var(--navy)}
+.lv .big.tot b{color:var(--tot)}
+.lv .big.tot .bar i{background:var(--tot)}
+.lv .chl b{color:var(--chL)}
+.lv .chr b{color:var(--chR)}
+.bar{height:6px;background:var(--soft);border-radius:3px;margin-top:5px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--red)}
+.snap{margin-top:10px;width:100%}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(10.5em,1fr));gap:10px;margin:14px 0}
+.kpi{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--red);border-radius:4px;padding:10px 12px}
+.kpi.n{border-left-color:var(--navy)}
+.kpi.g{border-left-color:var(--gold)}
+.kpi span{font-size:12.5px;color:var(--ink2)}
+.kpi b{display:block;font-family:var(--disp);font-size:32px;line-height:1.05;font-variant-numeric:tabular-nums;white-space:nowrap}
+.kpi b small{font-family:var(--body);font-size:12.5px;font-weight:500;color:var(--ink2);margin-left:3px}
+.kpi em{font-style:normal;font-size:12.5px;color:var(--ink2);display:block}
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:14px}
+.cols3{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:14px;margin-top:14px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left;white-space:normal}
+thead th{font-size:12.5px;color:var(--ink2);font-weight:600;border-bottom:2px solid var(--ink)}
+tr.grp td{font-family:var(--disp);font-size:16px;font-weight:700;padding-top:14px;border-bottom:1px solid var(--ink);text-align:left}
+td.u{color:var(--ink2);font-size:12.5px;text-align:left}
+.pos{color:var(--green)}
+.rk{display:inline-block;min-width:3.2em;text-align:center;font-weight:700;background:var(--soft);border-radius:3px;padding:0 5px}
+.gbar{position:relative;height:8px;background:var(--soft);border-radius:4px;min-width:90px}
+.gbar i{position:absolute;top:-3px;width:4px;height:14px;border-radius:2px;background:var(--red);transform:translateX(-2px)}
+.gbar b{position:absolute;top:0;bottom:0;width:2px;background:var(--ink2)}
+.neg{color:var(--red)}
+.form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px}
+.form label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--ink2);font-weight:500}
+.form input,.form select{font-size:16px;padding:8px 10px;border:1px solid var(--line);border-radius:3px;background:var(--card);color:var(--ink);min-height:42px;width:100%}
+.form .full{grid-column:1/-1}
+.hint{font-size:13.5px;color:var(--ink2);margin:10px 0 0}
+.lever{display:grid;grid-template-columns:minmax(0,1fr) 230px;gap:14px;align-items:center;margin-top:12px;background:var(--soft);border-radius:4px;padding:12px}
+.lever svg{width:100%;height:auto}
+.lever p{margin:0;font-size:14px}
+.warn{background:light-dark(#FBF2DC,#2B2310);border-left:4px solid var(--gold);padding:8px 12px;font-size:13.5px;margin-top:10px;border-radius:3px}
+.drop{position:fixed;inset:0;background:color-mix(in srgb,#12161B 80%,transparent);color:#fff;display:flex;align-items:center;justify-content:center;font-family:var(--disp);font-size:36px;z-index:20;border:6px dashed #D8232A}
+.foot{color:var(--ink2);font-size:13px;margin-top:20px}
+.tabsep{width:1px;background:#3A444E;margin:10px 8px}
+.jnote{margin:0 0 10px;font-size:14px;color:var(--ink2)}
+.jframe{position:relative;height:calc(100vh - 230px);min-height:720px;background:#fff;border:1px solid var(--line);border-radius:4px;overflow:hidden}
+.jframe iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.jframe .empty-note{padding:20px}
+.vald{margin-bottom:14px;border-top:4px solid #D8232A}
+.vhead{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.vhead button{min-height:34px;padding:4px 10px}
+.vto{font-family:var(--body);font-size:14px;font-weight:500;color:var(--ink2);margin-left:6px}
+.vrow{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+.vrow label,.vgrid label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--ink2);font-weight:500}
+.vald input,.vald select{font-size:16px;padding:7px 10px;border:1px solid var(--line);border-radius:3px;background:var(--card);color:var(--ink);min-height:40px}
+.vrow input#vUrl{width:min(260px,70vw)}
+.vgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 12px;margin:14px 0 10px}
+.vst{font-size:13.5px;color:var(--ink2);padding-bottom:10px}
+.vst.ok{color:var(--green);font-weight:600}
+.vhelp{background:var(--soft);border-radius:4px;padding:12px 14px;margin-top:12px;font-size:14px}
+.vhelp ol{margin:6px 0;padding-left:20px}
+.vhelp p{margin:6px 0 0;color:var(--ink2);font-size:13px}
+.vlog{font-size:12.5px;color:var(--ink2);margin-top:8px;max-height:90px;overflow:auto}
+.vlog .err{color:var(--red)}
+.vlog .ok{color:var(--green)}
+#vTbl td,#vTbl th{text-align:left}
+#vTbl td:first-child{width:28px}
+@media(max-width:900px){.vgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+details summary{cursor:pointer;font-weight:600}
+@media(max-width:1060px){.grid{grid-template-columns:minmax(0,1fr)}.live{position:static}.lv{grid-template-columns:repeat(3,minmax(0,1fr))}.cols3{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){.cols{grid-template-columns:minmax(0,1fr)}.lv{grid-template-columns:repeat(2,minmax(0,1fr))}.player{grid-template-columns:auto minmax(0,1fr)}.player .tread{grid-column:1/-1}.player .btns.st{grid-column:2;justify-self:end}.lever{grid-template-columns:minmax(0,1fr)}.lever svg{max-width:280px}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:5px 4px}.form{grid-template-columns:minmax(0,1fr)}.fig{height:300px}.kpi b{font-size:27px}}
+@media print{#valdCard,.top .acts,.player,.viewbar,.trials button,.tabs,.snap,.drop{display:none!important}body{background:#fff}.grid{grid-template-columns:minmax(0,1fr) 300px}.card{break-inside:avoid}}
+</style>
+</head>
+<body>
+<header class="top band">
+  <div class="wrap">
+    <div>
+      <h1>Isometrie Kraft-Zeit-Analyse</h1>
+      <p id="src">Rückenstrecker, Rumpfbeuge & Isometric Belt Squat · Kinvent- oder Zeit/Kraft-CSV, mehrere Personen gleichzeitig</p>
+    </div>
+    <div class="acts">
+      <button class="btn-p" id="btnImport" type="button">Rückenstrecker importieren</button>
+      <button class="btn-d" id="btnVald" type="button" aria-expanded="false">VALD-Import</button>
+      <button class="btn-d" id="btnSample" type="button">Beispiel laden</button>
+      <button class="btn-d" id="btnCsv" type="button">Ergebnisse als CSV</button>
+      <button class="btn-d" id="btnPng" type="button">Grafik als PNG</button>
+      <input type="file" id="file" accept=".csv,.txt,text/csv" multiple hidden>
+    </div>
+  </div>
+  <nav class="tabs" role="tablist" id="tabs" aria-label="Tests">
+    <button class="tab" role="tab" type="button" data-tab="rueck" aria-selected="true">Rückenstrecker<small id="nRueck">0</small></button>
+    <button class="tab" role="tab" type="button" data-tab="rumpf" aria-selected="false">Rumpfbeuge<small id="nRumpf">0</small></button>
+    <button class="tab" role="tab" type="button" data-tab="squat" aria-selected="false">Isometric Belt Squat<small id="nSquat">0</small></button>
+    <span class="tabsep" aria-hidden="true"></span>
+    <button class="tab" role="tab" type="button" data-tab="cmj" aria-selected="false">Countermovement Jump</button>
+    <button class="tab" role="tab" type="button" data-tab="sj" aria-selected="false">Squat Jump</button>
+  </nav>
+</header>
+
+<main class="band">
+<div class="wrap">
+<div id="jumpView" hidden>
+  <p class="jnote" id="jNote">CMJ Analyzer (JumpAnalysis) unverändert eingebunden: Dateien links in die Seitenleiste ziehen oder „Beispieldaten laden“, dann <b>Analyze</b>. Parameter-Auswahl im Reiter <b>Parameter</b>, Direktimport im Reiter <b>VALD-Import</b> (Bridge muss laufen). CMJ und SJ teilen sich dieselben geladenen Dateien.</p>
+  <div class="jframe" id="jFrame"><p class="empty-note" id="jLoad">Analyzer wird geladen …</p></div>
+</div>
+<div id="isoView">
+  <section class="card vald" id="valdCard" hidden aria-label="VALD-Import">
+    <div class="vhead"><h2>VALD-Import <span class="vto" id="vTo"></span></h2><button type="button" id="vClose" aria-label="Schließen">✕</button></div>
+    <div class="vrow">
+      <label>VALD-Bridge<input id="vUrl" type="text" spellcheck="false"></label>
+      <button type="button" class="btn-p" id="vConnect">Verbinden</button>
+      <span class="vst" id="vStatus">nicht verbunden</span>
+    </div>
+    <div id="vHelp" class="vhelp">
+      <b>So richtest du den Direktimport ein</b>
+      <ol>
+        <li>Bei VALD (support@vald.com) Zugang zur <i>External API</i> beantragen, mit der Organisations-ID aus VALD Hub, und zusätzlich die Freigabe für <i>ForceDecks test recordings</i> (Rohdaten).</li>
+        <li>Node.js ab Version 18 installieren. Im Ordner <code>vald-bridge</code> „zugangsdaten-einrichten“ doppelklicken und Client-ID, Secret und Region eintragen.</li>
+        <li>„start-windows.bat“ bzw. „start-mac.command“ doppelklicken. Die App öffnet sich dann unter <code>http://127.0.0.1:8787</code>.</li>
+        <li>Ohne VALD-Zugang ausprobieren: „start-testbetrieb“ (liest Demo-CSVs aus <code>vald-bridge/mock</code>).</li>
+      </ol>
+      <p>Die Zugangsdaten bleiben nur in der Bridge auf deinem Rechner. Die online veröffentlichte App kann aus Sicherheitsgründen keine lokale Bridge erreichen.</p>
+    </div>
+    <div id="vForm" hidden>
+      <div class="vgrid">
+        <label>Tenant<select id="vTenant"></select></label>
+        <label>Gruppe<select id="vGroup"></select></label>
+        <label>Athlet/in suchen<input id="vQ" type="search" placeholder="Name …"></label>
+        <label>Athlet/in<select id="vAth"></select></label>
+        <label>Von<input id="vFrom" type="date"></label>
+        <label>Bis<input id="vToD" type="date"></label>
+        <label>Testart (VALD-Kürzel)<input id="vType" type="text" list="vTypes" placeholder="leer = alle"></label>
+        <label>&nbsp;<button type="button" class="btn-p" id="vSearch">Tests suchen</button></label>
+      </div>
+      <datalist id="vTypes"><option value="ISOSQT">Isometric Squat</option><option value="IMTP">Isometric Mid-Thigh Pull</option><option value="ISOT">Isometric Test</option><option value="ISOSQT,IMTP,ISOT">alle isometrischen</option></datalist>
+      <div class="scroll"><table id="vTbl"></table></div>
+      <div class="vrow" style="margin-top:10px"><button type="button" class="btn-p" id="vImport" disabled>Ausgewählte importieren</button><span class="vst" id="vBusy"></span></div>
+    </div>
+    <div class="vlog" id="vLog"></div>
+  </section>
+  <div class="trials" id="trials"></div>
+
+  <div class="grid">
+    <section class="card" aria-label="Kraft-Zeit-Kurve">
+      <div class="chart-head">
+        <h2 id="chartTitle">Kraft-Zeit-Kurve</h2>
+        <div class="legend">
+          <span><i id="lgTotI" style="background:var(--red)"></i><span id="lgTot">Kraft (gefiltert)</span></span>
+          <span><i style="background:var(--grey);opacity:.6"></i>Rohsignal</span>
+          <span><i style="background:var(--navy)"></i>RFD gleitend</span>
+          <span id="lgL" hidden><i style="background:var(--chL)"></i>Links</span>
+          <span id="lgR" hidden><i style="background:var(--chR)"></i>Rechts</span>
+          <span id="lgCmp" hidden><i style="background:var(--grey)"></i>Vergleich</span>
+        </div>
+      </div>
+      <div class="fig" id="figF"><canvas id="cvF"></canvas></div>
+      <div class="fig small" id="figR"><canvas id="cvR"></canvas></div>
+      <div class="player">
+        <div class="btns"><button id="play" type="button">▶ Abspielen</button></div>
+        <div class="btns st">
+          <button type="button" data-step="-10" title="10 ms zurück">−10</button>
+          <button type="button" data-step="10" title="10 ms vor">+10</button>
+        </div>
+        <input type="range" id="scrub" min="0" max="1000" value="0" step="1" aria-label="Zeitleiste">
+        <span class="tread" id="tread">t = 0 ms</span>
+      </div>
+      <div class="viewbar">
+        Ansicht
+        <span class="seg" id="segView">
+          <button type="button" data-v="early">0–300 ms</button>
+          <button type="button" data-v="contr" aria-pressed="true">Kontraktion</button>
+          <button type="button" data-v="all">Gesamt</button>
+        </span>
+        Tempo
+        <span class="seg" id="segSpeed">
+          <button type="button" data-s="0.1">0,1×</button>
+          <button type="button" data-s="0.25" aria-pressed="true">0,25×</button>
+          <button type="button" data-s="1">1×</button>
+        </span>
+        <span id="chBox" hidden style="display:inline-flex;flex-wrap:wrap;gap:4px;align-items:center;border:1px solid var(--line);border-radius:3px;padding:2px 8px;background:var(--card)">Kurven
+          <label class="ck" style="color:var(--tot)"><input type="checkbox" id="ckTot" checked> Gesamt</label>
+          <label class="ck" style="color:var(--chL)"><input type="checkbox" id="ckL" checked> Links</label>
+          <label class="ck" style="color:var(--chR)"><input type="checkbox" id="ckR" checked> Rechts</label>
+        </span>
+        <label class="ck"><input type="checkbox" id="ckRaw" checked> Rohsignal</label>
+        <label class="ck"><input type="checkbox" id="ckWin" checked> Zeitfenster</label>
+        <label class="ck"><input type="checkbox" id="ckTorque"> Y-Achse in Nm</label>
+      </div>
+    </section>
+
+    <aside class="card live" aria-label="Live-Werte am Cursor">
+      <h2>Live-Werte am Cursor</h2>
+      <span class="phase" id="phase">–</span>
+      <div class="lv" id="lv"></div>
+      <button type="button" class="snap" id="btnSnap">Werte am Cursor festhalten</button>
+    </aside>
+  </div>
+
+  <div class="kpis" id="kpis"></div>
+
+  <div class="cols3">
+    <section class="card">
+      <h2>Endwerte der Auswertung</h2>
+      <div class="scroll"><table id="tblRes"></table></div>
+    </section>
+    <div style="display:grid;gap:14px;align-content:start">
+      <section class="card" id="setupCard">
+        <h2>Person & Hebelarm</h2>
+        <div class="form">
+          <label class="full">Person
+            <select id="sPerson"></select>
+          </label>
+          <label>Name<input id="sName" type="text" placeholder="Name"></label>
+          <label>Körpermasse (kg)<input id="sMass" type="number" step="0.1" min="0"></label>
+          <label>Hebelarm (cm)<input id="sLever" type="number" step="0.5" min="0"></label>
+          <label>Zugwinkel zum Segment (°)<input id="sAngle" type="number" step="1" min="1" max="179"></label>
+          <label>Anzeige-Einheit
+            <select id="sUnit"><option value="N">Newton (N)</option><option value="kg">Kilogramm (kg)</option></select>
+          </label>
+          <label>&nbsp;<button type="button" id="btnLeverAll">Hebelarm & Winkel für alle übernehmen</button></label>
+        </div>
+        <div class="lever">
+          <p id="leverTxt"></p>
+          <svg id="leverSvg" viewBox="0 0 230 150" aria-label="Schema Hebelarm"></svg>
+        </div>
+      </section>
+      <section class="card">
+        <h2>Analyse-Einstellungen</h2>
+        <div class="form">
+          <label>Tiefpass Butterworth (Hz, 0 = aus)<input id="sFc" type="number" step="1" min="0"></label>
+          <label>Vorspannung
+            <select id="sNet">
+              <option value="auto">Automatisch abziehen (netto)</option>
+              <option value="manual">Manueller Wert abziehen</option>
+              <option value="off">Nicht abziehen (brutto)</option>
+            </select>
+          </label>
+          <label id="lPre">Vorspannung manuell<input id="sPre" type="number" step="0.1" min="0"></label>
+          <label>Onset-Methode
+            <select id="sOn">
+              <option value="abs">Absolute Schwelle</option>
+              <option value="rel">% von Fmax</option>
+              <option value="sd">Baseline + k·SD</option>
+            </select>
+          </label>
+          <label id="lThr">Schwelle<input id="sThr" type="number" step="0.1" min="0"></label>
+          <label>Peak-RFD-Fenster (ms)<input id="sWin" type="number" step="1" min="2"></label>
+          <label>Rolling-Fenster Live (ms)<input id="sRoll" type="number" step="5" min="4"></label>
+          <label>Vergleichskurve
+            <select id="sCmp"></select>
+          </label>
+        </div>
+        <div id="warn"></div>
+      </section>
+    </div>
+  </div>
+
+  <section class="card" style="margin-top:14px">
+    <h2>Alle Personen & Versuche</h2>
+    <div class="scroll"><table id="tblAll"></table></div>
+    <p class="hint">Zeile anklicken, um den Versuch in Kurve und Auswertung zu öffnen. ★ = bester Versuch der Person (Fmax netto).</p>
+  </section>
+  <div class="cols">
+    <section class="card">
+      <h2>Vergleich</h2>
+      <div class="form" style="margin-bottom:10px">
+        <label>Aktueller Versuch<input id="cmpA" type="text" readonly></label>
+        <label>Vergleichen mit<select id="sB"></select></label>
+      </div>
+      <label class="ck" style="margin:0 0 8px"><input type="checkbox" id="ckRel"> Relativ zur Körpermasse (pro kg)</label>
+      <div class="scroll"><table id="tblCmp"></table></div>
+      <p class="hint" id="cmpHint"></p>
+    </section>
+    <section class="card">
+      <h2>Festgehaltene Cursor-Werte</h2>
+      <div class="scroll"><table id="tblSnap"></table></div>
+      <details style="margin-top:14px"><summary>Werte aus dem Geräte-Export (Kinvent)</summary>
+        <div class="scroll" style="margin-top:8px"><table id="tblDev"></table></div>
+        <p class="hint">Vom Gerät berechnete Werte, unverändert in kg. Abweichungen zur eigenen Auswertung entstehen durch Filter und Onset-Definition.</p>
+      </details>
+    </section>
+  </div>
+
+  <p class="foot">Vorspannung: Der erste Messwert (t = 0) wird als nicht vermeidbare Vorspannung von allen Kraftwerten abgezogen (Nettowerte), der Aufnahmebeginn gilt als Onset. RFD-Werte ändern sich dadurch nicht, Kraft bei x ms, Fmax, Impuls und %-Fmax-Schwellen schon. Berechnung lokal im Browser, keine Daten verlassen das Gerät. Kraft intern in N (1 kg = 9,80665 N). Drehmoment M = F · Hebelarm · sin(Zugwinkel). RFD-Fenster ab Onset, Kraftwerte linear interpoliert. Personenname wird aus dem Kinvent-Dateinamen gelesen (Teil vor dem Datum, z. B. „…_Gast_27Nov26_…“), der Testname im Dateinamen wird ignoriert. Beispieldaten: Messung „Gast“ vom 27.11.2026.</p>
+</div>
+</div>
+</main>
+<div class="drop" id="drop" hidden>CSV hier ablegen</div>
+
+<script type="text/plain" id="sampleCsv">/*SAMPLE*/</script>
+<script type="text/plain" id="cmjGz">/*CMJGZ*/</script>
+<script>
+{
+const G = 9.80665;
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const TABS = {
+  rueck:{name:'Rückenstrecker', lever:40, txt:'<b>Rückenstrecker:</b> Drehachse = Hüftgelenk (Trochanter major) bzw. L5/S1 bei fixiertem Becken. Hebelarm = Abstand Drehachse → Mitte des Gurts (Höhe Schulterblatt / BWS), senkrecht zur Zugrichtung gemessen.'},
+  rumpf:{name:'Rumpfbeuge', lever:40, txt:'<b>Rumpfbeuge:</b> Drehachse = Hüftgelenk (Trochanter major) bzw. L5/S1 bei fixiertem Becken. Hebelarm = Abstand Drehachse → Mitte des Gurts (Höhe Sternum / Achsel), senkrecht zur Zugrichtung gemessen.'},
+  squat:{name:'Isometric Belt Squat', lever:0, txt:'<b>Isometric Belt Squat:</b> Kraft wirkt über den Hüftgurt vertikal, die Auswertung erfolgt daher über die Kraft (N, N/kg). Ein Hebelarm ist nicht nötig (0 lassen). Für reproduzierbare Messungen Kniewinkel, Gurthöhe und Kettenlänge pro Person dokumentieren und beim Re-Test gleich einstellen.'}
+};
+const DEF = {pp:{}, unit:'N', fc:20, net:'auto', on:'abs', thrN:0.6*G, thrPct:2.5, sdK:5, win:20, roll:50};
+let S = Object.assign({}, DEF);
+try { Object.assign(S, JSON.parse(localStorage.getItem('isoKZK') || '{}')); } catch(e) {}
+const save = () => { try { localStorage.setItem('isoKZK', JSON.stringify(S)); } catch(e) {} };
+
+let trials = [], cur = null, cmpId = '', cursorT = 0, view = 'contr', speed = 0.25, playing = false, snaps = [];
+let tab = 'rueck', persons = {};
+const TS = { rueck:{trials:[],cur:null,cmpId:'',snaps:[],persons:{}}, rumpf:{trials:[],cur:null,cmpId:'',snaps:[],persons:{}}, squat:{trials:[],cur:null,cmpId:'',snaps:[],persons:{}} };
+function stash(){ Object.assign(TS[tab],{trials,cur,cmpId,snaps,persons}); }
+function unstash(){ ({trials,cur,cmpId,snaps,persons}=TS[tab]); }
+unstash();
+const P = t => (t && (TS[t.tab||tab].persons[t.pkey]||persons[t.pkey])) || {name:'–', mass:75, lever:TABS[tab].lever, angle:90};
+function personFromFile(fn){
+  const b=fn.replace(/\.(csv|txt)$/i,'').replace(/^[0-9a-f]{8}-/i,'');
+  const m=b.match(/_([^_]+)_\d{1,2}[A-Z][a-z]{2}\d{2}_/);
+  if(m) return m[1].trim();
+  if(/-\d{4}\.\d{2}\.\d{2}-\d{2}\.\d{2}\.\d{2}/.test(b)) return b.split('-')[0].replace(/_/g,' ').trim()||'Person';
+  return b.trim()||'Person';
+}
+function getPerson(name){
+  const key=name.toLowerCase();
+  if(!persons[key]){
+    const sv=(S.pp||{})[key]||{};
+    persons[key]={key, name, mass:sv.mass||75, lever:(sv.lv||{})[tab]??TABS[tab].lever, angle:(sv.ang||{})[tab]??90};
+  }
+  return persons[key];
+}
+function savePerson(p){ S.pp=S.pp||{}; const o=S.pp[p.key]=S.pp[p.key]||{lv:{},ang:{}}; o.mass=p.mass; o.lv=o.lv||{}; o.ang=o.ang||{}; o.lv[tab]=p.lever; o.ang[tab]=p.angle; save(); }
+const COLORS = ['#D8232A','#1B3A5C','#C98A04','#2E7D4F','#7A3E9D','#B5651D'];
+
+/* ---------- Parsing ---------- */
+function num(s){ if(s==null) return NaN; s=String(s).trim().replace(/^"|"$/g,''); if(s===''||s==='-'||s==='NA') return NaN; if(/^-?\d+,\d+$/.test(s)) s=s.replace(',','.'); return Number(s); }
+function parseFile(text, fname){
+  text = text.replace(/^﻿/,'');
+  const lines = text.split(/\r?\n/);
+  const sample = lines.slice(0,80).join('\n').replace(/"[^"]*"/g,'');
+  const delim = (sample.split(';').length > sample.split(',').length) ? ';' : ',';
+  const sp = l => { if(l.indexOf('"')<0) return l.split(delim); const o=[]; let c='', q=false; for(const ch of l){ if(ch==='"') q=!q; else if(ch===delim&&!q){ o.push(c); c=''; } else c+=ch; } o.push(c); return o; };
+  const out = [];
+  const isKin = /Rohkanal|CHANNEL_\d|Kinvent/i.test(text);
+  if (isKin) {
+    const meta = {device:(lines[0]||'').split(delim)[0], date:'', time:'', thr:NaN, seg:NaN};
+    let params = [], cols = [], inParam = false, block = null, fsHint = 0;
+    const m = (lines[0]||'').match(/\((\d+)\s*Hz\)/); if (m) fsHint = +m[1];
+    for (const l of lines) {
+      const p = sp(l), k = (p[0]||'').trim();
+      if (k==='Session Date') meta.date = p[1]; else if (k==='Session Time') meta.time = p[1];
+      if (k==='Parameter') { inParam = true; continue; }
+      if (k==='Rohkanal-Daten') { inParam = false; continue; }
+      if (inParam) {
+        if (k.startsWith('Wiederholung')) { cols = p.slice(1).map(v=>({rep:v.trim()})); continue; }
+        if (k.startsWith('Seite')) { p.slice(1).forEach((v,i)=>{ if(cols[i]) cols[i].side=v.trim(); }); continue; }
+        if (k && p.length>1) { params.push({name:k, vals:p.slice(1).map(v=>v.trim())}); if(/Startschwelle/.test(k)) meta.thr=num(p[1]); if(/Segmentl/.test(k)) meta.seg=num(p[1]); }
+        continue;
+      }
+      if (k.startsWith('Wiederholung')) { block = {rep:(p[1]||'').trim(), side:'', t:[], f:[]}; out.push(block); continue; }
+      if (k.startsWith('Seite') && block) { block.side = (p[1]||'').trim(); continue; }
+      if (block && p.length>=2) { const t=num(p[0]), f=num(p[1]); if(isFinite(t)&&isFinite(f)){ block.t.push(t); block.f.push(f*G); } }
+    }
+    return out.filter(b=>b.t.length>20).map(b=>{
+      const ci = cols.findIndex(c=>c.rep===b.rep && c.side===b.side);
+      const dev = ci>=0 ? params.map(pp=>({name:pp.name, v:pp.vals[ci]})) : [];
+      return mkTrial(fname, b.side, b.rep, b.t, b.f, fsHint, meta, dev, params, cols);
+    });
+  }
+  // ForceDecks / generisch: Zeit + eine oder mehrere Kraftspalten
+  const isFD = /ForceDecks/i.test(lines[0]||'');
+  const meta = {device:isFD?'ForceDecks':'CSV', thr:NaN, seg:NaN, mass:NaN, date:'', time:''};
+  let hdr = [], t = [], f = [], fsHint = 0, chv = [], chn = [];
+  for (const l of lines) {
+    const p = sp(l); if (p.length<2) continue;
+    const k=(p[0]||'').trim();
+    if (!t.length) {
+      if (/^(weight|gewicht|body ?mass|körpermasse)/i.test(k)) meta.mass=num(p[1]);
+      if (/^(frequency|frequenz|sampling|sample rate)/i.test(k)) fsHint=num(p[1])||0;
+      if (/^name$/i.test(k) && p[1] && p[1].trim()) meta.name=p[1].trim();
+      if (/^test$/i.test(k)) meta.test=(p[1]||'').trim();
+      if (/^date$/i.test(k)) { const d=String(p[1]).trim().split(/[ T]/); meta.date=d[0]; meta.time=(d[1]||'').slice(0,8); }
+      if (/^recording date/i.test(k)) { const d=String(p[1]).split('T'); meta.date=d[0]; meta.time=(d[1]||'').slice(0,8); }
+    }
+    const v=p.map(num);
+    if (isFinite(v[0])&&isFinite(v[1])) {
+      let cols = v.slice(1).map((x,i)=>i+1).filter(i=>isFinite(v[i]));
+      const hl = hdr.map(h=>h.trim().toLowerCase());
+      const ti = hl.findIndex(h=>/^(total|gesamt|sum|fz)/.test(h));
+      const lr = hl.map((h,i)=>/^(left|right|links|rechts|l|r)\b/.test(h)?i:-1).filter(i=>i>0);
+      if (ti>0) cols=[ti]; else if (lr.length>=2) cols=lr; else if (!isFD) cols=[1];
+      if (lr.length>=2) lr.slice(0,2).forEach((ci,k)=>{ (chv[k]=chv[k]||[]).push(isFinite(v[ci])?v[ci]:0); chn[k]=/^(right|rechts|r)\b/.test(hl[ci])?'Rechts':'Links'; });
+      t.push(v[0]); f.push(cols.reduce((a,i)=>a+(isFinite(v[i])?v[i]:0),0));
+    } else if (!t.length) hdr = p;
+  }
+  if (t.length<20) throw new Error('Keine Zeit/Kraft-Spalten gefunden.');
+  const hs = hdr.join(' ');
+  const unitN = isFD || /\(N\)|\bN\b|newton|left|right/i.test(hs);
+  if (/\(ms\)|\bms\b/i.test(hs) || (t[t.length-1]>200 && (t[1]-t[0])>=1)) t = t.map(x=>x/1000);
+  const tm = fname.match(/Trial\s*(\d+)/i);
+  const tr0 = mkTrial(fname, tm?'Trial '+tm[1]:'', '1', t, unitN?f:f.map(x=>x*G), fsHint, meta, [], [], []);
+  if (chv.length===2 && chv[0].length===t.length) tr0.ch = chv.map((d,k)=>({name:chn[k], data:unitN?d:d.map(x=>x*G)}));
+  return [tr0];
+}
+let uid = 0;
+function mkTrial(fname, side, rep, t, f, fsHint, meta, dev, params, cols){
+  const dt = (t[t.length-1]-t[0])/(t.length-1);
+  const base = fname.replace(/\.(csv|txt)$/i,'').replace(/_\d{2}[A-Z][a-z]{2}\d{2}_.*$/,'');
+  return {id:'t'+(++uid), file:fname, base, side, rep, t:t.map(x=>x-t[0]), raw:f, fs:fsHint||Math.round(1/dt), meta, dev, params, cols,
+    label:(side||'Versuch')+(rep&&rep!=='1'?' #'+rep:''), color:COLORS[uid%COLORS.length], time:meta.time||''};
+}
+
+/* ---------- Signalverarbeitung ---------- */
+function butter(x, fc, fs){
+  if (!fc || fc>=fs/2) return x.slice();
+  const K=Math.tan(Math.PI*fc/fs), r=Math.SQRT2, n0=1/(1+r*K+K*K);
+  const b0=K*K*n0, b1=2*b0, b2=b0, a1=2*(K*K-1)*n0, a2=(1-r*K+K*K)*n0;
+  const pad=Math.min(x.length-1, Math.round(3*fs/fc)+10), N=x.length;
+  const y=new Array(N+2*pad);
+  for(let i=0;i<pad;i++) y[i]=2*x[0]-x[pad-i];
+  for(let i=0;i<N;i++) y[pad+i]=x[i];
+  for(let i=0;i<pad;i++) y[pad+N+i]=2*x[N-1]-x[N-2-i];
+  const pass=a=>{ let x1=a[0],x2=a[0],y1=a[0],y2=a[0]; for(let i=0;i<a.length;i++){ const v=a[i], o=b0*v+b1*x1+b2*x2-a1*y1-a2*y2; x2=x1;x1=v;y2=y1;y1=o;a[i]=o; } };
+  pass(y); y.reverse(); pass(y); y.reverse();
+  return y.slice(pad,pad+N);
+}
+function analyze(tr){
+  const fs=tr.fs, dt=1/fs, n=tr.raw.length, f0=butter(tr.raw, +S.fc, fs);
+  const wq=Math.max(5,Math.min(n-1,Math.round(0.3*fs))); let bmu=0,bmn=Infinity,bmx=-Infinity,gmx0=-Infinity;
+  for(let i=0;i<wq;i++){ bmu+=f0[i]; if(f0[i]<bmn) bmn=f0[i]; if(f0[i]>bmx) bmx=f0[i]; } bmu/=wq;
+  for(const v of f0) if(v>gmx0) gmx0=v;
+  let bsd=0; for(let i=0;i<wq;i++) bsd+=(f0[i]-bmu)**2; bsd=Math.sqrt(bsd/wq);
+  const quiet = (bmx-bmn) < 0.05*(gmx0-bmu);
+  const pre = S.net==='auto' ? (quiet?bmu:f0[0]) : (S.net==='manual' ? (+S.preN||0) : 0);
+  const f=f0.map(v=>v-pre), raw=tr.raw.map(v=>v-pre);
+  const warn=[];
+  let gmax=-Infinity; for(const v of f) if(v>gmax) gmax=v;
+  let thr;
+  if (S.on==='rel') thr = gmax*S.thrPct/100;
+  else if (S.on==='sd') {
+    const m=Math.round(0.2*fs), seg=f.slice(0,m), mu=seg.reduce((a,b)=>a+b,0)/m, sd=Math.sqrt(seg.reduce((a,b)=>a+(b-mu)**2,0)/m);
+    thr = mu+S.sdK*sd;
+    if (seg.some(v=>v>gmax*0.1)) { warn.push('Keine ruhige Baseline in den ersten 200 ms – Onset per absoluter Schwelle.'); thr=S.thrN; }
+  } else thr = S.thrN;
+  let on=f.findIndex(v=>v>=thr); if(on<0) on=0;
+  let qthr=0;
+  if (S.net!=='off'){ if(quiet){ qthr=Math.max(S.sdK*bsd, S.thrN); on=f.findIndex(v=>v>=qthr); if(on<0) on=0; thr=qthr; } else on=0; }
+  if (S.net==='off' && on===0 && f[0]>thr*2) warn.push('Die Aufnahme beginnt bereits über der Schwelle (F₀ = '+fmtF(f[0])+'). Bei Vorspannung „Wert bei t = 0 abziehen“ wählen.');
+  if (S.net!=='off') warn.push(quiet
+    ? 'Ruhephase erkannt: Baseline (Körpergewicht/Vorspannung) '+fmtF(pre)+' = Ø der ersten 300 ms abgezogen. Onset = erstes Überschreiten von '+fmtF(qthr)+' (max. aus '+S.sdK+' · SD und Schwelle).'
+    : 'Vorspannung '+fmtF(pre)+' (Wert bei t = 0) abgezogen – alle Kraft-, Impuls- und Drehmomentwerte sind Nettowerte, Onset = Aufnahmebeginn.');
+  let end=-1, pk=on;
+  // Ende: erstes Unterschreiten nach dem Hauptpeak
+  let tmpPk=on; for(let i=on;i<n;i++){ if(f[i]>f[tmpPk]) tmpPk=i; if(i>tmpPk && f[i]<thr){ end=i; break; } }
+  if(end<0) end=n-1;
+  for(let i=on;i<=end;i++) if(f[i]>f[pk]) pk=i;
+  let rawPk=on; for(let i=on;i<=end;i++) if(raw[i]>raw[rawPk]) rawPk=i;
+  // Ableitung & gleitende RFD
+  const d=new Array(n).fill(0); for(let i=1;i<n-1;i++) d[i]=(f[i+1]-f[i-1])/(2*dt);
+  const w=Math.max(1,Math.round(S.win/1000*fs)), wr=Math.max(1,Math.round(S.roll/1000*fs));
+  const slide=new Array(n).fill(0); for(let i=w;i<n;i++) slide[i]=(f[i]-f[i-w])/(w*dt);
+  const roll=new Array(n).fill(0); for(let i=1;i<n;i++){ const j=Math.max(0,i-wr); roll[i]=(f[i]-f[j])/((i-j)*dt); }
+  // kumulativ
+  const imp=new Array(n).fill(0), runMax=new Array(n).fill(0), runMaxI=new Array(n).fill(on), runRfd=new Array(n).fill(0), runRfdI=new Array(n).fill(on), cumF=new Array(n).fill(0);
+  for(let i=on+1;i<n;i++){
+    imp[i]=imp[i-1]+(f[i]+f[i-1])/2*dt; cumF[i]=cumF[i-1]+f[i];
+    if(f[i]>runMax[i-1]){runMax[i]=f[i];runMaxI[i]=i;}else{runMax[i]=runMax[i-1];runMaxI[i]=runMaxI[i-1];}
+    const s=(i-on>=w)?slide[i]:-Infinity;
+    if(s>runRfd[i-1]){runRfd[i]=s;runRfdI[i]=i;}else{runRfd[i]=runRfd[i-1];runRfdI[i]=runRfdI[i-1];}
+  }
+  runMax[on]=f[on]; cumF[on]=f[on];
+  const tOn=tr.t[on];
+  const fAt=ms=>{ const x=on+ms/1000*fs, i=Math.floor(x); if(i>=n-1) return NaN; return f[i]+(f[i+1]-f[i])*(x-i); };
+  const impAt=ms=>{ const x=on+ms/1000*fs, i=Math.floor(x); if(i>=n-1) return NaN; return imp[i]+(imp[i+1]-imp[i])*(x-i); };
+  const Fpk=f[pk], F0=f[on], tPk=(pk-on)*dt;
+  const cross=(p)=>{ const lv=Fpk*p; for(let i=on;i<=pk;i++) if(f[i]>=lv){ if(i===on) return {t:0,F:f[on],i}; const fr=(lv-f[i-1])/(f[i]-f[i-1]); return {t:(i-1-on+fr)*dt,F:lv,i}; } return {t:tPk,F:Fpk,i:pk}; };
+  const c20=cross(.2), c80=cross(.8), c10=cross(.1), c90=cross(.9), c50=cross(.5);
+  let rlxMin=0; for(let i=pk+w;i<=end;i++) if(slide[i]<rlxMin) rlxMin=slide[i];
+  let meanF=0; for(let i=on;i<=end;i++) meanF+=f[i]; meanF/=(end-on+1);
+  const w1=Math.round(fs*0.5); let best=NaN; if(end-on>=w1){ let s=0; for(let i=on;i<on+w1;i++) s+=f[i]; best=s; for(let i=on+w1;i<=end;i++){ s+=f[i]-f[i-w1]; if(s>best) best=s; } best/=w1; }
+  const r={};
+  r.Fmax=Fpk; r.FmaxRaw=raw[rawPk]; r.pre=pre; r.FmaxGross=Fpk+pre; r.tPk=tPk; r.F0=F0; r.meanF=meanF; r.best500=best; r.dur=(end-on)*dt;
+  [50,100,150,200,250,300].forEach(ms=>r['F'+ms]=fAt(ms));
+  [50,100,150,200,250,300].forEach(ms=>r['R0_'+ms]=(fAt(ms)-F0)/(ms/1000));
+  [[50,100],[100,150],[150,200],[200,250]].forEach(([a,b])=>r['R'+a+'_'+b]=(fAt(b)-fAt(a))/((b-a)/1000));
+  [50,100,150,200,250,300].forEach(ms=>r['I'+ms]=impAt(ms));
+  r.Itot=imp[end];
+  r.pkRfd=runRfd[pk]; r.tPkRfd=(runRfdI[pk]-w/2-on)*dt; if(r.tPkRfd<0) r.tPkRfd=0;
+  r.R2080=(c80.F-c20.F)/(c80.t-c20.t); r.R1090=(c90.F-c10.F)/(c90.t-c10.t);
+  r.t50=c50.t; r.t90=c90.t;
+  r.Rmax=tPk>0?(Fpk-F0)/tPk:NaN; r.Rmean=r.Rmax;
+  r.Rrel=(f[end]-Fpk)/((end-pk)*dt||1); r.RrelPk=rlxMin;
+  r.p100=r.F100/Fpk*100; r.p200=r.F200/Fpk*100; r.rfdIdx=r.R0_100/Fpk;
+  let ch=null;
+  if(tr.ch){
+    const autoTot = quiet?bmu:f0[0];
+    ch=tr.ch.map(c=>{ const g0=butter(c.data,+S.fc,fs); let m0=0; for(let i=0;i<wq;i++) m0+=g0[i]; m0/=wq; const auto=quiet?m0:g0[0];
+      const cp = S.net==='auto'?auto : S.net==='manual' ? (autoTot? pre*auto/autoTot : 0) : 0;
+      const g=g0.map(v=>v-cp); let mx=-Infinity; for(let i=on;i<=end;i++) if(g[i]>mx) mx=g[i];
+      return {name:c.name, f:g, pre:cp, Fmax:mx, atPk:g[pk]}; });
+    const Li=ch.findIndex(c=>c.name==='Links'), Ri=ch.findIndex(c=>c.name==='Rechts');
+    const cl=ch[Li<0?0:Li], cr=ch[Ri<0?1:Ri], sum=cl.atPk+cr.atPk;
+    r.FmaxL=cl.Fmax; r.FmaxR=cr.Fmax; r.preL=cl.pre; r.preR=cr.pre; r.shareL=cl.atPk/sum*100; r.shareR=cr.atPk/sum*100; r.asymLR=(cr.atPk-cl.atPk)/Math.max(cl.atPk,cr.atPk)*100;
+  }
+  return {ch,f,raw,pre,d,slide,roll,imp,runMax,runMaxI,runRfd,runRfdI,cumF,on,end,pk,thr,fs,dt,tOn,r,warn,c20,c80,w,wr,n};
+}
+
+/* ---------- Format ---------- */
+const L = (p=P(cur)) => (+p.lever||0)/100*Math.sin((+p.angle||90)*Math.PI/180);
+const MS = (p=P(cur)) => +p.mass||0;
+const uF = () => S.unit==='kg'?'kg':'N';
+const cv = v => S.unit==='kg'? v/G : v;
+const fx = (v,d) => (v==null||!isFinite(v)) ? '–' : v.toLocaleString('de-AT',{minimumFractionDigits:d,maximumFractionDigits:d});
+const dF = v => Math.abs(cv(v))>=100?0:1;
+function fmtF(v){ return fx(cv(v),S.unit==='kg'?2:1)+' '+uF(); }
+const KIND = {
+  F:{u:()=>uF(), v:v=>cv(v), d:()=>S.unit==='kg'?2:1, rel:(v,p)=>v/MS(p), ru:'N/kg', rd:2},
+  R:{u:()=>uF()+'/s', v:v=>cv(v), d:()=>0, rel:(v,p)=>v/MS(p), ru:'N/s/kg', rd:1},
+  I:{u:()=>uF()+'·s', v:v=>cv(v), d:()=>S.unit==='kg'?3:2, rel:(v,p)=>v/MS(p), ru:'N·s/kg', rd:3},
+  M:{u:()=>'Nm', v:(v,p)=>v*L(p), d:()=>1, rel:(v,p)=>v*L(p)/MS(p), ru:'Nm/kg', rd:2},
+  RT:{u:()=>'Nm/s', v:(v,p)=>v*L(p), d:()=>0, rel:(v,p)=>v*L(p)/MS(p), ru:'Nm/s/kg', rd:1},
+  s:{u:()=>'ms', v:v=>v*1000, d:()=>0}, p:{u:()=>'%', v:v=>v, d:()=>1}, x:{u:()=>'1/s', v:v=>v, d:()=>2}
+};
+const METRICS = [
+  ['Kraft'],
+  ['pre','Vorspannung / Baseline','F'],['FmaxGross','Maximalkraft brutto (inkl. Vorspannung)','F'],['Fmax','Maximalkraft netto (gefiltert)','F'],['FmaxRaw','Maximalkraft netto (Rohsignal)','F'],['meanF','Ø Kraft Kontraktion','F'],['best500','Ø Kraft bestes 500-ms-Fenster','F'],
+  ['F50','Kraft bei 50 ms','F'],['F100','Kraft bei 100 ms','F'],['F150','Kraft bei 150 ms','F'],['F200','Kraft bei 200 ms','F'],['F250','Kraft bei 250 ms','F'],['F300','Kraft bei 300 ms','F'],
+  ['p100','Kraft 100 ms in % Fmax','p'],['p200','Kraft 200 ms in % Fmax','p'],
+  ['Zeit'],
+  ['tPk','Zeit bis Fmax','s'],['t50','Zeit bis 50 % Fmax','s'],['t90','Zeit bis 90 % Fmax','s'],['tPkRfd','Zeit bis Peak-RFD','s'],['dur','Kontraktionsdauer','s'],
+  ['RFD'],
+  ['pkRfd','Peak-RFD (gleitendes Fenster)','R'],['R0_50','RFD 0–50 ms','R'],['R0_100','RFD 0–100 ms','R'],['R0_150','RFD 0–150 ms','R'],['R0_200','RFD 0–200 ms','R'],['R0_250','RFD 0–250 ms','R'],['R0_300','RFD 0–300 ms','R'],
+  ['R50_100','RFD 50–100 ms','R'],['R100_150','RFD 100–150 ms','R'],['R150_200','RFD 150–200 ms','R'],['R200_250','RFD 200–250 ms','R'],
+  ['R2080','RFD 20–80 % Fmax','R'],['R1090','RFD 10–90 % Fmax','R'],['Rmax','Ø RFD bis Fmax','R'],['rfdIdx','RFD 0–100 / Fmax','x'],
+  ['Seitenverteilung'],
+  ['preL','Baseline links','F'],['preR','Baseline rechts','F'],['FmaxL','Fmax links (netto)','F'],['FmaxR','Fmax rechts (netto)','F'],['shareL','Anteil links bei Fmax gesamt','p'],['shareR','Anteil rechts bei Fmax gesamt','p'],['asymLR','Asymmetrie bei Fmax (R − L) / max','p'],
+  ['Relaxation'],
+  ['Rrel','Ø RFD vom Maximum (Relaxation)','R'],['RrelPk','Peak-Relaxationsrate','R'],
+  ['Impuls'],
+  ['I50','Impuls 0–50 ms','I'],['I100','Impuls 0–100 ms','I'],['I200','Impuls 0–200 ms','I'],['I300','Impuls 0–300 ms','I'],['Itot','Impuls gesamt','I'],
+  ['Drehmoment'],
+  ['Fmax','Max. Drehmoment','M'],['meanF','Ø Drehmoment','M'],['F100','Drehmoment bei 100 ms','M'],['F200','Drehmoment bei 200 ms','M'],
+  ['pkRfd','Peak-RTD','RT'],['R0_100','RTD 0–100 ms','RT'],['R0_200','RTD 0–200 ms','RT'],['R2080','RTD 20–80 %','RT']
+];
+const val = (r,m,p) => KIND[m[2]].v(r[m[0]],p);
+
+/* ---------- UI: Versuche ---------- */
+function addTrials(list){
+  if(!list.length) return;
+  if(!list[0].sample && trials.some(t=>t.sample)){ trials=trials.filter(t=>!t.sample); Object.keys(persons).forEach(k=>{ if(!trials.some(t=>t.pkey===k)) delete persons[k]; }); if(cur&&cur.sample) cur=null; snaps=[]; }
+  const th=list[0].meta.thr; if(isFinite(th)&&th>0&&S.on==='abs'){ S.thrN=th*G; }
+  list.forEach(t=>{
+    const p=getPerson(t.meta.name || personFromFile(t.file)); t.pkey=p.key; t.tab=tab;
+    const sg=t.meta.seg; if(isFinite(sg)&&sg>0) p.lever=sg;
+    if(isFinite(t.meta.mass)&&t.meta.mass>0){ p.mass=t.meta.mass; savePerson(p); }
+    const sameLab=trials.filter(x=>x.pkey===t.pkey && x.label===t.label);
+    if(sameLab.length && t.time) t.label+=' '+t.time.slice(0,5);
+    t.A=analyze(t); trials.push(t);
+  });
+  cur=list[0]; cmpId='';
+  cursorT=cur.A.tOn + cur.A.r.tPk;
+  refreshAll(true);
+}
+function switchTab(k){
+  stop(); stash(); tab=k; unstash();
+  if(!$('valdCard').hidden) renderVald();
+  document.querySelectorAll('#tabs .tab').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===k));
+  if(cur) cursorT=cur.A.tOn+cur.A.r.tPk;
+  refreshAll(true);
+}
+function reanalyze(){ stash(); Object.values(TS).forEach(x=>x.trials.forEach(t=>t.A=analyze(t))); save(); refreshAll(false); }
+function refreshAll(resetAB){
+  stash(); renderHead(); renderTrials(); fillSelects(resetAB); renderSettings(); renderKpis(); renderResults(); renderCmp(); renderAll(); renderDev(); renderSnaps(); syncScrub(); draw(); renderLive();
+}
+function renderHead(){
+  $('btnImport').textContent=TABS[tab].name+' importieren';
+  $('nRueck').textContent=TS.rueck.trials.length; $('nRumpf').textContent=TS.rumpf.trials.length; $('nSquat').textContent=TS.squat.trials.length;
+  const t=cur; $('src').textContent = t ? TABS[tab].name+' · '+Object.keys(persons).length+' Person(en), '+trials.length+' Versuch(e) · '+t.meta.device+(t.meta.date?' · '+t.meta.date:'')+' · '+t.fs+' Hz' : TABS[tab].name+' · noch keine Messung importiert';
+}
+function renderTrials(){
+  const el=$('trials');
+  if(!trials.length){ el.innerHTML=`<div class="empty"><button class="btn-p" type="button" data-imp="1">${esc(TABS[tab].name)}-CSVs importieren</button><p>Mehrere Dateien gleichzeitig möglich (eine pro Person). Die Person wird aus dem Dateinamen erkannt, Dateien auch per Drag & Drop in diesen Reiter ziehen.</p></div>`; return; }
+  el.innerHTML=Object.values(persons).map(p=>{
+    const ts=trials.filter(t=>t.pkey===p.key); if(!ts.length) return '';
+    return `<div class="pg"><span class="pn">${esc(p.name)}</span>`+ts.map(t=>`<span class="chip${t===cur?' on':''}"><span class="sw" style="background:${t.color}"></span><button type="button" data-sel="${t.id}"><b>${esc(t.label)}</b> · ${esc(fmtF(t.A.r.Fmax))}</button><button type="button" class="x" data-del="${t.id}" aria-label="Entfernen">✕</button></span>`).join('')+'</div>';
+  }).join('');
+}
+const allTrials = () => Object.values(TS).flatMap(x=>x.trials);
+const tname = t => P(t).name+' · '+t.label+(t.tab!==tab?' ('+TABS[t.tab].name+')':'');
+function trialOpts(excl){
+  if(!cur) return '';
+  const own=allTrials().filter(t=>t!==excl && t.pkey===cur.pkey), oth=allTrials().filter(t=>t!==excl && t.pkey!==cur.pkey && t.tab===tab);
+  const o=a=>a.map(t=>`<option value="${t.id}">${esc(tname(t))}</option>`).join('');
+  return (own.length?`<optgroup label="Eigene Tests – ${esc(P(cur).name)}">${o(own)}</optgroup>`:'')+(oth.length?`<optgroup label="Andere Teilnehmer – ${esc(TABS[tab].name)}">${o(oth)}</optgroup>`:'');
+}
+function fillSelects(reset){
+  $('sPerson').innerHTML=Object.values(persons).map(p=>`<option value="${esc(p.key)}">${esc(p.name)}</option>`).join('')||'<option>–</option>'; if(cur) $('sPerson').value=cur.pkey;
+  $('sCmp').innerHTML='<option value="">Keine</option>'+trialOpts(cur); $('sCmp').value=allTrials().some(t=>t.id===cmpId&&t!==cur)?cmpId:''; cmpId=$('sCmp').value;
+  $('lgCmp').hidden=!cmpId;
+  const b=$('sB').value, np=new Set(trials.map(t=>t.pkey)).size;
+  $('sB').innerHTML=`<option value="grp">Gruppe ${esc(TABS[tab].name)}: Ø aller Teilnehmer (n = ${np})</option>`+trialOpts(cur);
+  $('sB').value=(b && [...$('sB').options].some(o=>o.value===b) && b!==(cur&&cur.id))?b:'grp';
+  $('cmpA').value=cur?tname(cur):'–';
+}
+function renderSettings(){
+  const pp=P(cur); ['sName','sMass','sLever','sAngle','btnLeverAll'].forEach(id=>$(id).disabled=!cur);
+  $('sName').value=cur?pp.name:''; $('sMass').value=pp.mass; $('sLever').value=pp.lever; $('sAngle').value=pp.angle; $('sUnit').value=S.unit;
+  $('sFc').value=S.fc; $('sOn').value=S.on; $('sNet').value=S.net; $('lPre').hidden=S.net!=='manual'; $('lPre').firstChild.textContent='Vorspannung manuell ('+uF()+')'; $('sPre').value=+cv(S.preN||0).toFixed(3);
+  $('sOn').disabled=$('sThr').disabled= S.net!=='off'; $('sWin').value=S.win; $('sRoll').value=S.roll;
+  const lt=$('lThr').firstChild;
+  if(S.on==='abs'){ lt.textContent='Schwelle ('+uF()+')'; $('sThr').value=+cv(S.thrN).toFixed(3); }
+  else if(S.on==='rel'){ lt.textContent='Schwelle (% Fmax)'; $('sThr').value=S.thrPct; }
+  else { lt.textContent='k (Anzahl SD)'; $('sThr').value=S.sdK; }
+  $('leverTxt').innerHTML=TABS[tab].txt+(L()>0?`<br><br>Wirksamer Hebelarm: <b>${fx(L()*100,1)} cm</b>`:'<br><br><b>Kein Hebelarm gesetzt</b> – Drehmomentwerte sind ausgeblendet.');
+  drawLever();
+  $('warn').innerHTML=cur?cur.A.warn.map(w=>`<div class="warn">${esc(w)}</div>`).join(''):'';
+  $('chartTitle').textContent = cur ? TABS[tab].name+' · '+pp.name+' · '+cur.label : TABS[tab].name;
+  { const hc=!!(cur&&cur.A.ch); $('chBox').hidden=$('lgL').hidden=$('lgR').hidden=!hc; $('lgTot').textContent=hc?'Gesamt':'Kraft (gefiltert)'; $('lgTotI').style.background=hc?'var(--tot)':'var(--red)'; }
+  $('ckTorque').disabled = !(L()>0); if(!(L()>0)) $('ckTorque').checked=false;
+}
+function drawLever(){
+  const pp=P(cur), a=(+pp.angle||90)*Math.PI/180, px=30, py=110, ex=200, ey=110;
+  const sx=170, sy=110, len=70, dx=-Math.cos(a)*len, dy=-Math.sin(a)*len;
+  $('leverSvg').innerHTML=`
+    <line x1="${px}" y1="${py}" x2="${ex}" y2="${ey}" stroke="var(--ink)" stroke-width="9" stroke-linecap="round"/>
+    <circle cx="${px}" cy="${py}" r="9" fill="var(--card)" stroke="var(--ink)" stroke-width="3"/>
+    <circle cx="${px}" cy="${py}" r="2.5" fill="var(--ink)"/>
+    <rect x="${sx-6}" y="${sy-9}" width="12" height="18" fill="var(--gold)"/>
+    <line x1="${sx}" y1="${sy}" x2="${sx+dx}" y2="${sy+dy}" stroke="var(--red)" stroke-width="3"/>
+    <polygon points="${sx+dx},${sy+dy} ${sx+dx+Math.cos(a)*10-Math.sin(a)*5},${sy+dy+Math.sin(a)*10+Math.cos(a)*5} ${sx+dx+Math.cos(a)*10+Math.sin(a)*5},${sy+dy+Math.sin(a)*10-Math.cos(a)*5}" fill="var(--red)"/>
+    <line x1="${px}" y1="${py+22}" x2="${sx}" y2="${py+22}" stroke="var(--navy)" stroke-width="1.5"/>
+    <line x1="${px}" y1="${py+16}" x2="${px}" y2="${py+28}" stroke="var(--navy)"/><line x1="${sx}" y1="${py+16}" x2="${sx}" y2="${py+28}" stroke="var(--navy)"/>
+    <text x="${(px+sx)/2}" y="${py+38}" text-anchor="middle" font-size="13" fill="var(--navy)">Hebelarm ${fx(+pp.lever,1)} cm</text>
+    <text x="${px}" y="${py-18}" text-anchor="middle" font-size="12" fill="var(--ink2)">Drehachse</text>
+    <text x="${sx+dx+6}" y="${sy+dy-4}" font-size="13" fill="var(--red)">F</text>
+    <text x="${sx-34}" y="${sy-10}" font-size="12" fill="var(--ink2)">${fx(+pp.angle,0)}°</text>`;
+}
+
+/* ---------- Tabellen ---------- */
+function renderKpis(){
+  if(!cur){ $('kpis').innerHTML=''; return; }
+  const r=cur.A.r, l=L()>0, m=MS();
+  const k=[
+    [S.net!=='off'?'Maximalkraft netto':'Maximalkraft', fx(cv(r.Fmax),S.unit==='kg'?2:0), uF(), (m?fx(r.Fmax/m,2)+' N/kg':'')+(cur.A.ch?' · L '+fx(r.shareL,0)+' % / R '+fx(r.shareR,0)+' %':(S.net!=='off'?' · Vorsp. '+fmtF(r.pre):'')),''],
+    l?['Max. Drehmoment', fx(r.Fmax*L(),1), 'Nm', m?fx(r.Fmax*L()/m,2)+' Nm/kg':'','g']:null,
+    ['Peak-RFD', fx(cv(r.pkRfd),0), uF()+'/s', 'nach '+fx(r.tPkRfd*1000,0)+' ms','n'],
+    ['RFD 0–100 ms', fx(cv(r.R0_100),0), uF()+'/s', fx(r.p100,0)+' % Fmax bei 100 ms','n'],
+    ['RFD 20–80 %', fx(cv(r.R2080),0), uF()+'/s', '','n'],
+    ['Zeit bis Fmax', fx(r.tPk*1000,0), 'ms', 'Dauer '+fx(r.dur,2)+' s','g'],
+    ['Impuls 0–200 ms', fx(cv(r.I200),S.unit==='kg'?3:1), uF()+'·s', '','g']
+  ].filter(Boolean);
+  $('kpis').innerHTML=k.map(([a,b,u,e,c])=>`<div class="kpi ${c}"><span>${a}</span><b>${b}<small>${u}</small></b><em>${esc(e)||'&nbsp;'}</em></div>`).join('');
+}
+function renderResults(){
+  if(!cur){ $('tblRes').innerHTML='<tr><td>Keine Daten</td></tr>'; return; }
+  const r=cur.A.r, hasM=L()>0, rel=MS()>0;
+  let h=`<thead><tr><th>Parameter</th><th>Wert</th><th></th>${rel?'<th>relativ</th><th></th>':''}</tr></thead><tbody>`;
+  let skip=false;
+  for(const m of METRICS){
+    if(m.length===1){ skip = (m[0]==='Drehmoment' && !hasM) || (m[0]==='Seitenverteilung' && !cur.A.ch); if(!skip) h+=`<tr class="grp"><td colspan="${rel?5:3}">${m[0]}${m[0]==='Drehmoment'?' (Hebelarm '+fx(L()*100,1)+' cm)':''}${m[0]==='Kraft'&&S.net!=='off'?' – netto, Vorspannung abgezogen':''}</td></tr>`; continue; }
+    if(skip) continue;
+    const K=KIND[m[2]], v=val(r,m);
+    h+=`<tr><td>${m[1]}</td><td>${fx(v,K.d())}</td><td class="u">${K.u()}</td>${rel?`<td>${K.rel?fx(K.rel(r[m[0]]),K.rd):''}</td><td class="u">${K.rel?K.ru:''}</td>`:''}</tr>`;
+  }
+  $('tblRes').innerHTML=h+'</tbody>';
+}
+const CMP = [['pre','Vorspannung','F',0],['Fmax','Maximalkraft netto','F',1],['FmaxGross','Maximalkraft brutto','F',1],['Fmax','Max. Drehmoment','M',1],['F100','Kraft bei 100 ms','F',1],['F200','Kraft bei 200 ms','F',1],['pkRfd','Peak-RFD','R',1],['R0_50','RFD 0–50 ms','R',1],['R0_100','RFD 0–100 ms','R',1],['R0_200','RFD 0–200 ms','R',1],['R2080','RFD 20–80 % Fmax','R',1],['pkRfd','Peak-RTD','RT',1],['I200','Impuls 0–200 ms','I',1],['tPk','Zeit bis Fmax','s',-1],['p100','Kraft 100 ms in % Fmax','p',1]];
+function cval(t,m,rel){ const K=KIND[m[2]], p=P(t), v=t.A.r[m[0]]; if(/^(M|RT)$/.test(m[2]) && !(L(p)>0)) return NaN; return rel&&K.rel ? K.rel(v,p) : K.v(v,p); }
+function cunit(m,rel){ const K=KIND[m[2]]; return rel&&K.rel?K.ru:K.u(); }
+function cdec(m,rel){ const K=KIND[m[2]]; return rel&&K.rel?K.rd:K.d(); }
+function renderCmp(){
+  const A=cur, rel=$('ckRel').checked;
+  if(!A){ $('tblCmp').innerHTML='<tr><td class="u">Noch keine Messung.</td></tr>'; $('cmpHint').textContent=''; return; }
+  const bv=$('sB').value;
+  if(bv==='grp'){
+    const best={}; trials.forEach(t=>{ if(!best[t.pkey]||t.A.r.Fmax>best[t.pkey].A.r.Fmax) best[t.pkey]=t; });
+    best[A.pkey]=A; const G=Object.values(best);
+    let h=`<thead><tr><th>Parameter</th><th>${esc(P(A).name)}</th><th>Gruppe Ø</th><th>SD</th><th>Δ zu Ø</th><th>Min–Max</th><th>Rang</th></tr></thead><tbody>`;
+    for(const m of CMP){
+      const a=cval(A,m,rel); if(!isFinite(a)) continue;
+      const vs=G.map(t=>cval(t,m,rel)).filter(isFinite); const n=vs.length, mu=vs.reduce((x,y)=>x+y,0)/n, sd=n>1?Math.sqrt(vs.reduce((x,y)=>x+(y-mu)**2,0)/(n-1)):NaN;
+      const mn=Math.min(...vs), mx=Math.max(...vs), d=(a-mu)/Math.abs(mu)*100, good=m[3]===0?0:(m[3]>0?d:-d);
+      const rk=m[3]===0?'–':(1+vs.filter(v=>m[3]>0?v>a:v<a).length)+'/'+n;
+      const pos=mx>mn?Math.max(0,Math.min(100,(a-mn)/(mx-mn)*100)):50, mp=mx>mn?(mu-mn)/(mx-mn)*100:50;
+      h+=`<tr><td>${m[1]} <span class="u">${cunit(m,rel)}</span></td><td><b>${fx(a,cdec(m,rel))}</b></td><td>${fx(mu,cdec(m,rel))}</td><td>${fx(sd,cdec(m,rel))}</td><td class="${good>5?'pos':good<-5?'neg':''}">${d>0?'+':''}${fx(d,1)} %</td><td><div class="gbar" title="${fx(mn,cdec(m,rel))} – ${fx(mx,cdec(m,rel))}"><b style="left:${mp}%"></b><i style="left:${pos}%"></i></div></td><td><span class="rk">${rk}</span></td></tr>`;
+    }
+    $('tblCmp').innerHTML=h+'</tbody>';
+    $('cmpHint').textContent=`Gruppe = bester Versuch (Fmax netto) jeder anderen Person im Reiter ${TABS[tab].name} plus der aktuelle Versuch von ${P(A).name}. Balken: Spannweite Min–Max, Strich = Gruppen-Ø, rot = aktueller Versuch. Grün/rot = mehr als 5 % besser/schlechter als der Ø${n1(G)}.`;
+    return;
+  }
+  const B=allTrials().find(t=>t.id===bv);
+  if(!B){ $('tblCmp').innerHTML=''; return; }
+  const cross=B.tab!==A.tab;
+  let h=`<thead><tr><th>Parameter</th><th>${esc(tname(A))}</th><th>${esc(tname(B))}</th><th>Δ</th><th>${cross?'Verhältnis':'A / B'}</th></tr></thead><tbody>`;
+  for(const m of CMP){
+    const a=cval(A,m,rel), b=cval(B,m,rel); if(!isFinite(a)&&!isFinite(b)) continue;
+    const d=(a-b)/Math.abs(b)*100, good=m[3]===0?0:(m[3]>0?d:-d);
+    h+=`<tr><td>${m[1]} <span class="u">${cunit(m,rel)}</span></td><td><b>${fx(a,cdec(m,rel))}</b></td><td>${fx(b,cdec(m,rel))}</td><td class="${cross?'':good>5?'pos':good<-5?'neg':''}">${d>0?'+':''}${fx(d,1)} %</td><td>${fx(a/b,2)}</td></tr>`;
+  }
+  $('tblCmp').innerHTML=h+'</tbody>';
+  $('cmpHint').textContent = cross
+    ? `Reiterübergreifend: ${TABS[A.tab].name} / ${TABS[B.tab].name}. ${[A.tab,B.tab].sort().join()==='rueck,rumpf'?'Das Verhältnis zeigt die Balance zwischen Rumpfbeugern und Rückenstreckern derselben Person, wobei die Rückenstrecker in der Regel deutlich stärker sind.':'Verhältnis der beiden Tests derselben Person (unterschiedliche Testpositionen, Werte nur als Orientierung).'}`
+    : (A.pkey===B.pkey ? 'Eigener Test: Δ = Veränderung des aktuellen Versuchs gegenüber dem gewählten Test (z. B. Re-Test).' : 'Anderer Teilnehmer: Δ = aktueller Versuch gegenüber dem Teilnehmer. Für faire Vergleiche „Relativ zur Körpermasse“ aktivieren.');
+}
+const n1=G=>G.length<2?' – Für einen Gruppenvergleich weitere Teilnehmer importieren.':'';
+function renderAll(){
+  if(!trials.length){ $('tblAll').innerHTML='<tr><td class="u">Noch keine Versuche in diesem Reiter.</td></tr>'; return; }
+  const anyM=Object.values(persons).some(p=>L(p)>0);
+  const cols=[['pre','Vorsp.','F'],['Fmax','Fmax netto','F'],['pkRfd','Peak-RFD','R'],['R0_100','RFD 0–100','R'],['tPk','t Fmax','s']];
+  const bestP={}; trials.forEach(t=>{ if(!bestP[t.pkey]||t.A.r.Fmax>bestP[t.pkey]) bestP[t.pkey]=t.A.r.Fmax; });
+  let h=`<thead><tr><th>Person / Versuch</th><th>kg</th>${cols.map(c=>`<th>${c[1]} <span class="u">${KIND[c[2]].u()}</span></th>`).join('')}<th>Fmax <span class="u">N/kg</span></th>${anyM?'<th>Mmax <span class="u">Nm</span></th><th>Mmax <span class="u">Nm/kg</span></th>':''}</tr></thead><tbody>`;
+  const sorted=[...trials].sort((x,y)=>P(x).name.localeCompare(P(y).name)||x.label.localeCompare(y.label));
+  for(const t of sorted){ const p=P(t); h+=`<tr data-row="${t.id}" class="${t===cur?'sel':''}"><td>${t.A.r.Fmax===bestP[t.pkey]?'★ ':''}<b>${esc(p.name)}</b> · ${esc(t.label)}</td><td>${fx(p.mass,1)}</td>${cols.map(c=>`<td>${fx(val(t.A.r,c,p),KIND[c[2]].d())}</td>`).join('')}<td>${fx(t.A.r.Fmax/MS(p),2)}</td>${anyM?`<td>${L(p)>0?fx(t.A.r.Fmax*L(p),1):'–'}</td><td>${L(p)>0?fx(t.A.r.Fmax*L(p)/MS(p),2):'–'}</td>`:''}</tr>`; }
+  $('tblAll').innerHTML=h+'</tbody>';
+}
+function renderDev(){
+  const t=trials.find(x=>x.params&&x.params.length);
+  if(!t){ $('tblDev').innerHTML='<tr><td>Keine Geräteparameter in der Datei.</td></tr>'; return; }
+  let h=`<thead><tr><th>Parameter</th>${t.cols.map(c=>`<th>${esc(c.side||c.rep)}</th>`).join('')}</tr></thead><tbody>`;
+  for(const p of t.params) h+=`<tr><td>${esc(p.name)}</td>${t.cols.map((c,i)=>`<td>${esc(p.vals[i]??'')}</td>`).join('')}</tr>`;
+  $('tblDev').innerHTML=h+'</tbody>';
+}
+function renderSnaps(){
+  if(!snaps.length){ $('tblSnap').innerHTML='<tr><td class="u">Noch keine – Cursor setzen und „Werte am Cursor festhalten“ klicken.</td></tr>'; return; }
+  $('tblSnap').innerHTML=`<thead><tr><th>Versuch</th><th>t <span class="u">ms</span></th><th>F <span class="u">${uF()}</span></th><th>RFD roll. <span class="u">${uF()}/s</span></th><th>Impuls <span class="u">${uF()}·s</span></th><th></th></tr></thead><tbody>`+
+    snaps.map((s,i)=>`<tr><td>${esc(s.label)}</td><td>${fx(s.t*1000,0)}</td><td>${fx(cv(s.F),S.unit==='kg'?2:1)}</td><td>${fx(cv(s.R),0)}</td><td>${fx(cv(s.I),S.unit==='kg'?3:2)}</td><td><button type="button" data-unsnap="${i}" style="min-height:28px;padding:2px 8px">✕</button></td></tr>`).join('')+'</tbody>';
+}
+
+/* ---------- Live-Werte ---------- */
+function idxAt(tr,t){ return Math.max(0,Math.min(tr.raw.length-1,Math.round(t*tr.fs))); }
+function renderLive(){
+  if(!cur){ $('lv').innerHTML='<div class="big"><span>Keine Messung</span><b>–</b></div>'; $('phase').textContent='–'; return; }
+  const A=cur.A, i=idxAt(cur,cursorT), rel=(i-A.on)*A.dt, act=i>=A.on;
+  const F=A.f[i], hasM=L()>0, m=MS();
+  const runMax=act?A.runMax[i]:0, pct=runMax/A.r.Fmax*100;
+  const meanF=act?A.cumF[i]/(i-A.on+1):0;
+  const avgR=act&&rel>0?(F-A.f[A.on])/rel:0;
+  let ph='Vor Onset'; if(act){ if(i<A.pk) ph = i<A.c80.i?'Kraftanstieg':'Annäherung an Fmax'; else if(i===A.pk) ph='Maximum erreicht'; else if(i<=A.end) ph='Relaxation'; else ph='Nach Kontraktion'; }
+  $('phase').textContent=ph;
+  const cells=[
+    [A.ch?'big tot':'big',A.ch?'Gesamtkraft F(t)':'Kraft F(t)', fx(cv(F),S.unit==='kg'?2:1), uF(), `<div class="bar"><i style="width:${Math.max(0,Math.min(100,F/A.r.Fmax*100))}%"></i></div>`],
+    ['','Zeit ab Onset', fx(rel*1000,0), 'ms'],
+    S.net!=='off'?['','Brutto-Kraft', fx(cv(F+A.pre),S.unit==='kg'?2:1), uF()]:null,
+    A.ch?['chl','Links', fx(cv(A.ch[0].f[i]),S.unit==='kg'?2:1), uF()+' · '+fx(A.ch[0].f[i]/(A.ch[0].f[i]+A.ch[1].f[i])*100,0)+' %']:null,
+    A.ch?['chr','Rechts', fx(cv(A.ch[1].f[i]),S.unit==='kg'?2:1), uF()+' · '+fx(A.ch[1].f[i]/(A.ch[0].f[i]+A.ch[1].f[i])*100,0)+' %']:null,
+    hasM?['','Drehmoment', fx(F*L(),1), 'Nm']:['','% Fmax', fx(F/A.r.Fmax*100,0), '%'],
+    ['rfd','RFD rolling '+S.roll+' ms', fx(cv(A.roll[i]),0), uF()+'/s'],
+    ['rfd','RFD momentan', fx(cv(A.d[i]),0), uF()+'/s'],
+    ['','Fmax bis jetzt', fx(cv(runMax),S.unit==='kg'?2:1), uF()],
+    ['','bei', act?fx((A.runMaxI[i]-A.on)*A.dt*1000,0):'–', 'ms'],
+    ['rfd','Peak-RFD bis jetzt', act&&isFinite(A.runRfd[i])?fx(cv(A.runRfd[i]),0):'–', uF()+'/s'],
+    ['rfd','Ø RFD seit Onset', fx(cv(avgR),0), uF()+'/s'],
+    ['','Impuls seit Onset', fx(cv(act?A.imp[i]:0),S.unit==='kg'?3:2), uF()+'·s'],
+    ['','Ø Kraft seit Onset', fx(cv(meanF),S.unit==='kg'?2:1), uF()],
+    m?['','Relativ', fx(F/m,2), 'N/kg']:null,
+  ].filter(Boolean);
+  $('lv').innerHTML=cells.map(([c,a,b,u,x])=>`<div class="${c}"><span>${a}</span><b>${b}<small>${u}</small></b>${x||''}</div>`).join('');
+  $('tread').textContent='t = '+fx(rel*1000,0)+' ms';
+}
+
+/* ---------- Chart ---------- */
+function css(n){ return getComputedStyle(document.body).getPropertyValue(n).trim(); }
+function resolve(c){ const d=document.createElement('i'); d.style.color=c; document.body.appendChild(d); const v=getComputedStyle(d).color; d.remove(); return v; }
+function niceStep(range,count){ const r=range/count, p=10**Math.floor(Math.log10(r)), m=r/p; return (m<1.5?1:m<3?2:m<7?5:10)*p; }
+function xRange(){
+  const A=cur.A, total=(cur.raw.length-1)*A.dt, on=A.tOn;
+  if(view==='all') return [-on, total-on];
+  if(view==='early') return [-0.03, 0.32];
+  return [Math.max(-on,-0.1), Math.min(total-on, (A.end-A.on)*A.dt+0.3)];
+}
+function setupCv(cv0){ const r=cv0.parentElement.getBoundingClientRect(), dpr=window.devicePixelRatio||1; cv0.width=Math.round(r.width*dpr); cv0.height=Math.round(r.height*dpr); const c=cv0.getContext('2d'); c.setTransform(dpr,0,0,dpr,0,0); return {c,W:r.width,H:r.height}; }
+let PAD={l:54,r:14,t:16,b:26};
+function draw(){
+  const {c,W,H}=setupCv($('cvF')), R=setupCv($('cvR'));
+  c.clearRect(0,0,W,H); R.c.clearRect(0,0,R.W,R.H);
+  const ink=resolve('var(--ink)'), ink2=resolve('var(--ink2)'), line=resolve('var(--line)'), redC=resolve('var(--red)'), navy=resolve('var(--navy)'), gold=resolve('var(--gold)'), grey=resolve('var(--grey)'), card=resolve('var(--card)');
+  if(!cur){ c.fillStyle=ink2; c.font='15px Inter,sans-serif'; c.textAlign='center'; c.fillText('CSV importieren oder „Beispiel laden“',W/2,H/2); return; }
+  const A=cur.A, torque=$('ckTorque').checked && L()>0;
+  const red = A.ch ? resolve('var(--tot)') : redC;
+  const yv=v=> torque? v*L() : cv(v);
+  const yu= torque?'Nm':uF();
+  const [x0,x1]=xRange();
+  const cmp=allTrials().find(t=>t.id===cmpId && t!==cur);
+  const showT=!A.ch||$('ckTot').checked;
+  let ymax=showT?yv(A.r.Fmax):0; if(A.ch) A.ch.forEach((q,k)=>{ if([$('ckL').checked,$('ckR').checked][k]) ymax=Math.max(ymax,yv(q.Fmax)); }); if(!ymax) ymax=yv(A.r.Fmax); if(cmp) ymax=Math.max(ymax,torque?cmp.A.r.Fmax*L(P(cmp)):cv(cmp.A.r.Fmax)); if($('ckRaw').checked&&showT) ymax=Math.max(ymax,yv(A.r.FmaxRaw));
+  ymax=ymax*1.1||1;
+  let ymin=0; { const [a,b]=[Math.max(0,Math.floor((x0+A.tOn)*cur.fs)),Math.min(cur.raw.length-1,Math.ceil((x1+A.tOn)*cur.fs))]; for(let i=a;i<=b;i++){ const v=yv(Math.min(A.f[i],$('ckRaw').checked?A.raw[i]:Infinity, A.ch?Math.min(A.ch[0].f[i],A.ch[1].f[i]):Infinity)); if(v<ymin) ymin=v; } ymin*=1.08; }
+  const pl=PAD.l, pr=W-PAD.r, pt=PAD.t, pb=H-PAD.b;
+  const X=t=>pl+(t-x0)/(x1-x0)*(pr-pl), Y=v=>pb-((v-ymin)/(ymax-ymin))*(pb-pt);
+  c.font='12px Inter,sans-serif'; c.lineWidth=1;
+  // Raster
+  const ys=niceStep(ymax-ymin,5); c.textAlign='right'; c.textBaseline='middle';
+  for(let v=Math.ceil(ymin/ys)*ys;v<=ymax;v+=ys){ c.strokeStyle=Math.abs(v)<1e-9&&ymin<0?ink2:line; c.beginPath(); c.moveTo(pl,Y(v)); c.lineTo(pr,Y(v)); c.stroke(); c.fillStyle=ink2; c.fillText(fx(v,ys<1?1:0),pl-6,Y(v)); }
+  c.save(); c.translate(12,(pt+pb)/2); c.rotate(-Math.PI/2); c.textAlign='center'; c.fillText((torque?'Drehmoment':'Kraft')+(S.net!=='off'?' netto':'')+' ('+yu+')',0,0); c.restore();
+  const xs=niceStep(x1-x0, W<520?4:8); c.textAlign='center'; c.textBaseline='top';
+  for(let t=Math.ceil(x0/xs)*xs;t<=x1+1e-9;t+=xs){ c.strokeStyle=line; c.beginPath(); c.moveTo(X(t),pb); c.lineTo(X(t),pb+4); c.stroke(); c.fillStyle=ink2; c.fillText(fx(t*1000,0)+(Math.abs(t-Math.ceil(x0/xs)*xs)<1e-9?' ms':''),X(t),pb+6); }
+  // Zeitfenster
+  if($('ckWin').checked){ c.setLineDash([3,4]); c.textBaseline='top';
+    [0,50,100,150,200,250].forEach(ms=>{ const xx=X(ms/1000); if(xx<pl||xx>pr) return; c.strokeStyle=ms?line:gold; c.lineWidth=ms?1:1.5; c.beginPath(); c.moveTo(xx,pt); c.lineTo(xx,pb); c.stroke(); c.fillStyle=ms?ink2:gold; const gap=X(0.05)-X(0); if(ms===0 || (gap>=26 && (W>520||ms%100===0))) c.fillText(ms?ms:'Onset',xx,pt-14+12); });
+    c.setLineDash([]); c.lineWidth=1; }
+  // Fmax-Linie
+  if(showT){ c.setLineDash([2,3]); c.strokeStyle=red; c.globalAlpha=.5; c.beginPath(); c.moveTo(pl,Y(yv(A.r.Fmax))); c.lineTo(pr,Y(yv(A.r.Fmax))); c.stroke(); c.globalAlpha=1; c.setLineDash([]); }
+  c.save(); c.beginPath(); c.rect(pl,pt-4,pr-pl,pb-pt+4); c.clip();
+  const ci=idxAt(cur,cursorT);
+  const path=(arr,tr,a,b)=>{ const on=tr.A.tOn; c.beginPath(); let st=false; const i0=Math.max(0,Math.floor((x0+on)*tr.fs)-1), i1=Math.min(arr.length-1,Math.ceil((x1+on)*tr.fs)+1); for(let i=Math.max(i0,a);i<=Math.min(i1,b);i++){ const xx=X(tr.t[i]-on), yy=Y(torque?arr[i]*L(P(tr)):cv(arr[i])); if(!st){c.moveTo(xx,yy);st=true;} else c.lineTo(xx,yy);} return st; };
+  if(cmp){ c.setLineDash([6,4]); c.strokeStyle=grey; c.lineWidth=1.6; path(cmp.A.f,cmp,0,cmp.raw.length-1); c.stroke(); c.setLineDash([]); }
+  if($('ckRaw').checked&&showT){ c.strokeStyle=grey; c.globalAlpha=.45; c.lineWidth=1; path(A.raw,cur,0,cur.raw.length-1); c.stroke(); c.globalAlpha=1; }
+  if(A.ch){ const cols=[resolve('var(--chL)'),resolve('var(--chR)')], ck=[$('ckL').checked,$('ckR').checked];
+    A.ch.forEach((chn,k)=>{ if(!ck[k]) return; c.strokeStyle=cols[k]; c.globalAlpha=.3; c.lineWidth=1.8; path(chn.f,cur,ci,cur.raw.length-1); c.stroke(); c.globalAlpha=1; c.lineWidth=2; path(chn.f,cur,0,ci); c.stroke(); }); }
+  // Impulsfläche bis Cursor
+  if(showT){
+  if(ci>A.on){ path(A.f,cur,A.on,ci); c.lineTo(X(cur.t[ci]-A.tOn),Y(0)); c.lineTo(X(0),Y(0)); c.closePath(); c.fillStyle=red; c.globalAlpha=.10; c.fill(); c.globalAlpha=1; }
+  c.strokeStyle=red; c.globalAlpha=.28; c.lineWidth=2.2; path(A.f,cur,ci,cur.raw.length-1); c.stroke(); c.globalAlpha=1;
+  c.lineWidth=2.6; path(A.f,cur,0,ci); c.stroke();
+  }
+  c.restore();
+  // Marker
+  const dot=(t,v,col,lab,dx)=>{ const xx=X(t), yy=Y(yv(v)); if(xx<pl||xx>pr) return; c.fillStyle=card; c.strokeStyle=col; c.lineWidth=2; c.beginPath(); c.arc(xx,yy,4.5,0,7); c.fill(); c.stroke(); if(lab){ c.fillStyle=col; c.textAlign=dx>0?'left':'right'; c.textBaseline='middle'; c.font='600 12px Inter,sans-serif'; c.fillText(lab,xx+dx,yy); c.font='12px Inter,sans-serif'; } };
+  if(showT){ dot(A.c20.t,A.c20.F,gold,'20 %',8); dot(A.c80.t,A.c80.F,gold,'80 %',-8);
+  dot(A.r.tPk,A.r.Fmax,red,'Fmax '+fx(yv(A.r.Fmax),torque||S.unit==='N'?0:1)+' '+yu, X(A.r.tPk)>pr-140?-9:9); }
+  // Cursor
+  const cx=X(cursorT-A.tOn);
+  if(cx>=pl&&cx<=pr){ c.strokeStyle=ink; c.lineWidth=1.2; c.beginPath(); c.moveTo(cx,pt); c.lineTo(cx,pb); c.stroke();
+    const cy=Y(yv(A.f[ci])); if(showT){ c.fillStyle=red; c.beginPath(); c.arc(cx,cy,5.5,0,7); c.fill(); }
+    const dd=torque?1:(S.unit==='kg'?2:0);
+    if(A.ch){ const cols=[resolve('var(--chL)'),resolve('var(--chR)')], ck=[$('ckL').checked,$('ckR').checked]; A.ch.forEach((chn,k)=>{ if(!ck[k]) return; c.fillStyle=cols[k]; c.beginPath(); c.arc(cx,Y(yv(chn.f[ci])),4.5,0,7); c.fill(); }); }
+    const txt=(A.ch?[showT?'Σ '+fx(yv(A.f[ci]),dd):'', $('ckL').checked?'L '+fx(yv(A.ch[0].f[ci]),dd):'', $('ckR').checked?'R '+fx(yv(A.ch[1].f[ci]),dd):''].filter(Boolean).join(' · ')||'–':fx(yv(A.f[ci]),dd))+' '+yu; c.font='600 13px Inter,sans-serif'; const tw=c.measureText(txt).width+12; let bx=cx+10; if(bx+tw>pr) bx=cx-10-tw; const by=Math.max(pt,Math.min(pb-24,cy-30));
+    c.fillStyle=ink; c.fillRect(bx,by,tw,22); c.fillStyle=card; c.textAlign='left'; c.textBaseline='middle'; c.fillText(txt,bx+6,by+11); }
+  // RFD-Diagramm
+  drawRfd(R,x0,x1,ink2,line,navy,grey,ink,card,ci);
+}
+function drawRfd({c,W,H},x0,x1,ink2,line,navy,grey,ink,card,ci){
+  const A=cur.A, torque=$('ckTorque').checked && L()>0, yv=v=>torque?v*L():cv(v);
+  const on=A.tOn, i0=Math.max(0,Math.floor((x0+on)*cur.fs)), i1=Math.min(cur.raw.length-1,Math.ceil((x1+on)*cur.fs));
+  let lo=0, hi=0; for(let i=i0;i<=i1;i++){ const v=yv(A.roll[i]); if(v>hi) hi=v; if(v<lo) lo=v; const s=yv(A.slide[i]); if(i>=A.on+A.w){ if(s>hi) hi=s; if(s<lo) lo=s; } }
+  hi*=1.12; lo*=1.12; if(hi-lo<1){hi=1;lo=-1;}
+  const pl=PAD.l, pr=W-PAD.r, pt=10, pb=H-8;
+  const X=t=>pl+(t-x0)/(x1-x0)*(pr-pl), Y=v=>pb-(v-lo)/(hi-lo)*(pb-pt);
+  c.font='12px Inter,sans-serif'; const st=niceStep(hi-lo,3); c.textAlign='right'; c.textBaseline='middle';
+  for(let v=Math.ceil(lo/st)*st;v<=hi;v+=st){ c.strokeStyle=Math.abs(v)<1e-9?ink2:line; c.beginPath(); c.moveTo(pl,Y(v)); c.lineTo(pr,Y(v)); c.stroke(); c.fillStyle=ink2; c.fillText(fx(v,0),pl-6,Y(v)); }
+  c.save(); c.translate(12,(pt+pb)/2); c.rotate(-Math.PI/2); c.textAlign='center'; c.fillText(torque?'RTD (Nm/s)':'RFD ('+uF()+'/s)',0,0); c.restore();
+  c.save(); c.beginPath(); c.rect(pl,pt,pr-pl,pb-pt); c.clip();
+  const ln=(arr,a,b)=>{ c.beginPath(); for(let i=Math.max(i0,a);i<=Math.min(i1,b);i++){ const xx=X(cur.t[i]-on), yy=Y(yv(arr[i])); i===Math.max(i0,a)?c.moveTo(xx,yy):c.lineTo(xx,yy);} };
+  c.strokeStyle=grey; c.globalAlpha=.6; c.lineWidth=1; ln(A.slide,A.on+A.w,cur.raw.length-1); c.stroke(); c.globalAlpha=1;
+  c.strokeStyle=navy; c.globalAlpha=.3; c.lineWidth=2; ln(A.roll,ci,cur.raw.length-1); c.stroke(); c.globalAlpha=1; ln(A.roll,0,ci); c.stroke();
+  c.restore();
+  const pi=A.runRfdI[A.pk], px=X(cur.t[pi]-on-A.w/2*A.dt), py=Y(yv(A.r.pkRfd));
+  if(px>=pl&&px<=pr){ c.fillStyle=card; c.strokeStyle=navy; c.lineWidth=2; c.beginPath(); c.arc(px,py,4.5,0,7); c.fill(); c.stroke(); c.fillStyle=navy; c.font='600 12px Inter,sans-serif'; c.textAlign=px>pr-150?'right':'left'; c.textBaseline='middle'; c.fillText('Peak-RFD '+fx(yv(A.r.pkRfd),0)+' ('+S.win+' ms)',px+(px>pr-150?-9:9),Math.max(pt+8,py)); }
+  const cx=X(cursorT-on); if(cx>=pl&&cx<=pr){ c.strokeStyle=ink; c.lineWidth=1.2; c.beginPath(); c.moveTo(cx,pt); c.lineTo(cx,pb); c.stroke(); }
+  c.font='12px Inter,sans-serif'; c.fillStyle=ink2; c.textAlign='right'; c.textBaseline='top'; c.fillText('blau: rolling '+S.roll+' ms · grau: '+S.win+'-ms-Fenster',pr-4,pt+2);
+}
+
+/* ---------- Zeitleiste / Player ---------- */
+function syncScrub(){ if(!cur) return; const [x0,x1]=xRange(), rel=cursorT-cur.A.tOn; $('scrub').value=Math.round((rel-x0)/(x1-x0)*1000); }
+function setCursor(t,fromScrub){ if(!cur) return; const max=(cur.raw.length-1)/cur.fs; cursorT=Math.max(0,Math.min(max,t)); if(!fromScrub) syncScrub(); draw(); renderLive(); }
+$('scrub').addEventListener('input',e=>{ if(!cur) return; const [x0,x1]=xRange(); setCursor(cur.A.tOn+x0+(x1-x0)*e.target.value/1000,true); });
+let last=0;
+function tick(ts){ if(!playing) return; const dtt=last?(ts-last)/1000:0; last=ts; const [x0,x1]=xRange(); let rel=cursorT-cur.A.tOn+dtt*speed; if(rel>=x1){ rel=x1; stop(); } setCursor(cur.A.tOn+rel); if(playing) requestAnimationFrame(tick); }
+function stop(){ playing=false; $('play').textContent='▶ Abspielen'; }
+$('play').onclick=()=>{ if(!cur) return; if(playing){ stop(); return; } const [x0,x1]=xRange(); if(cursorT-cur.A.tOn>=x1-0.005) cursorT=cur.A.tOn+x0; playing=true; last=0; $('play').textContent='❚❚ Pause'; requestAnimationFrame(tick); };
+document.querySelectorAll('[data-step]').forEach(b=>b.onclick=()=>{ stop(); setCursor(cursorT+(+b.dataset.step)/1000); });
+const segSel=(id,fn)=>$(id).addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; $(id).querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b)); fn(b); });
+segSel('segView',b=>{ view=b.dataset.v; syncScrub(); draw(); });
+segSel('segSpeed',b=>{ speed=+b.dataset.s; });
+['ckRaw','ckWin','ckTorque','ckTot','ckL','ckR'].forEach(id=>$(id).onchange=()=>{ draw(); });
+function chartPointer(cvId){
+  const el=$(cvId); let down=false;
+  const set=e=>{ if(!cur) return; const r=el.getBoundingClientRect(), [x0,x1]=xRange(); const t=x0+(e.clientX-r.left-PAD.l)/(r.width-PAD.l-PAD.r)*(x1-x0); stop(); setCursor(cur.A.tOn+Math.max(x0,Math.min(x1,t))); };
+  el.addEventListener('pointerdown',e=>{ down=true; el.setPointerCapture(e.pointerId); set(e); });
+  el.addEventListener('pointermove',e=>{ if(down) set(e); });
+  el.addEventListener('pointerup',()=>down=false);
+}
+chartPointer('cvF'); chartPointer('cvR');
+document.addEventListener('keydown',e=>{ if(!cur||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)&&e.target.type!=='range') return; if(e.key==='ArrowRight'){ e.preventDefault(); stop(); setCursor(cursorT+(e.shiftKey?0.01:1/cur.fs)); } if(e.key==='ArrowLeft'){ e.preventDefault(); stop(); setCursor(cursorT-(e.shiftKey?0.01:1/cur.fs)); } if(e.key===' '&&e.target.type!=='range'){ e.preventDefault(); $('play').click(); } });
+const roF=new ResizeObserver(()=>draw()); roF.observe($('figF'));
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',()=>draw());
+
+/* ---------- Events ---------- */
+$('trials').addEventListener('click',e=>{
+  if(e.target.closest('[data-imp]')){ $('file').click(); return; }
+  const s=e.target.closest('[data-sel]'), d=e.target.closest('[data-del]');
+  if(s){ cur=trials.find(t=>t.id===s.dataset.sel); if(cmpId===cur.id){ const o=trials.find(t=>t!==cur); cmpId=o?o.id:''; } cursorT=cur.A.tOn+cur.A.r.tPk; refreshAll(false); }
+  if(d){ trials=trials.filter(t=>t.id!==d.dataset.del); Object.keys(persons).forEach(k=>{ if(!trials.some(t=>t.pkey===k)) delete persons[k]; }); if(cur&&cur.id===d.dataset.del){ cur=trials[0]||null; if(cur) cursorT=cur.A.tOn+cur.A.r.tPk; } if(cmpId===d.dataset.del) cmpId=''; refreshAll(false); }
+});
+$('tblSnap').addEventListener('click',e=>{ const b=e.target.closest('[data-unsnap]'); if(b){ snaps.splice(+b.dataset.unsnap,1); renderSnaps(); } });
+$('btnSnap').onclick=()=>{ if(!cur) return; const A=cur.A, i=idxAt(cur,cursorT); snaps.push({label:P(cur).name+' · '+cur.label,t:(i-A.on)*A.dt,F:A.f[i],R:A.roll[i],I:i>=A.on?A.imp[i]:0}); renderSnaps(); };
+const bind=(id,key,fn)=>$(id).addEventListener('change',e=>{ const v=e.target.value; S[key]=e.target.type==='number'?+v:v; if(fn) fn(); save(); refreshAll(false); });
+bind('sUnit','unit');
+[['sName','name'],['sMass','mass'],['sLever','lever'],['sAngle','angle']].forEach(([id,k])=>$(id).addEventListener('change',e=>{ if(!cur) return; const p=P(cur); p[k]=e.target.type==='number'?+e.target.value:e.target.value.trim()||p.name; savePerson(p); refreshAll(false); }));
+$('btnLeverAll').onclick=()=>{ if(!cur) return; const p=P(cur); Object.values(persons).forEach(q=>{ q.lever=p.lever; q.angle=p.angle; savePerson(q); }); refreshAll(false); };
+$('sPerson').onchange=e=>{ const t=trials.find(x=>x.pkey===e.target.value); if(t){ cur=t; const o=trials.find(x=>x!==t&&x.pkey===t.pkey); cmpId=o?o.id:''; cursorT=t.A.tOn+t.A.r.tPk; refreshAll(true); } };
+$('tabs').addEventListener('click',e=>{ const b=e.target.closest('[data-tab]'); if(!b) return; const k=b.dataset.tab;
+  if(k==='cmj'||k==='sj'){ showJump(k); return; }
+  showIso(); if(k!==tab) switchTab(k); else document.querySelectorAll('#tabs .tab').forEach(x=>x.setAttribute('aria-selected',x.dataset.tab===k)); });
+/* ---------- Sprünge: CMJ Analyzer (JumpAnalysis) eingebettet, gzip+base64 in #cmjGz ---------- */
+let jumpUrl=null, jumpMode='';
+async function jumpSrc(){
+  if(jumpUrl) return jumpUrl;
+  const b64=$('cmjGz').textContent.trim(), bin=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));
+  const html=await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+  jumpUrl=URL.createObjectURL(new Blob([html],{type:'text/html'})); return jumpUrl;
+}
+async function showJump(k){
+  stop(); jumpMode=k;
+  document.querySelectorAll('#tabs .tab').forEach(x=>x.setAttribute('aria-selected',x.dataset.tab===k));
+  $('isoView').hidden=true; $('jumpView').hidden=false; $('valdCard').hidden=true; document.querySelector('.top .acts').style.visibility='hidden';
+  $('src').textContent=(k==='cmj'?'Countermovement Jump':'Squat Jump')+' · CMJ Analyzer (Kraftmessplatte, ForceDecks-CSV oder VALD-Import)';
+  try{
+    const u=await jumpSrc(); let f=$('jFrame').querySelector('iframe');
+    if(!f){ $('jFrame').innerHTML=''; f=document.createElement('iframe'); f.title='CMJ Analyzer'; f.setAttribute('allow','fullscreen'); $('jFrame').appendChild(f); }
+    f.src=u+'#embed='+k;
+  }catch(e){ $('jFrame').innerHTML='<p class="empty-note">Der Analyzer konnte nicht geladen werden ('+esc(e.message)+'). Bitte einen aktuellen Browser (Chrome, Edge, Firefox, Safari ab 16.4) verwenden.</p>'; }
+}
+function showIso(){ if($('isoView').hidden){ $('isoView').hidden=false; $('jumpView').hidden=true; document.querySelector('.top .acts').style.visibility=''; renderHead(); requestAnimationFrame(draw); } }
+$('tblAll').addEventListener('click',e=>{ const r=e.target.closest('[data-row]'); if(!r) return; cur=trials.find(t=>t.id===r.dataset.row); if(cmpId===cur.id) cmpId=''; cursorT=cur.A.tOn+cur.A.r.tPk; refreshAll(false); });
+['sFc','sWin','sRoll','sOn'].forEach(id=>$(id).addEventListener('change',e=>{ const k={sFc:'fc',sWin:'win',sRoll:'roll',sOn:'on'}[id]; S[k]=e.target.type==='number'?Math.max(0,+e.target.value):e.target.value; reanalyze(); }));
+$('sNet').addEventListener('change',e=>{ S.net=e.target.value; if(S.net==='manual'&&!S.preN&&cur) S.preN=cur.A.f[0]+cur.A.pre; reanalyze(); });
+$('sPre').addEventListener('change',e=>{ const v=+e.target.value; S.preN=S.unit==='kg'?v*G:v; reanalyze(); });
+$('sThr').addEventListener('change',e=>{ const v=+e.target.value; if(S.on==='abs') S.thrN=S.unit==='kg'?v*G:v; else if(S.on==='rel') S.thrPct=v; else S.sdK=v; reanalyze(); });
+$('sCmp').onchange=e=>{ cmpId=e.target.value; $('lgCmp').hidden=!cmpId; draw(); };
+$('sB').onchange=renderCmp; $('ckRel').onchange=renderCmp;
+
+/* ---------- Import ---------- */
+function readFiles(files){
+  const fl=[...files], tgt=tab, errs=[];
+  Promise.all(fl.map(f=>f.text().then(txt=>{ try{ const l=parseFile(txt,f.name); if(!l.length) throw new Error('Keine Messdaten gefunden.'); return l; }catch(err){ errs.push(f.name+': '+err.message); return []; } }))).then(res=>{
+    if(tab!==tgt) switchTab(tgt);
+    addTrials(res.flat());
+    if(errs.length) $('warn').innerHTML+=errs.map(x=>`<div class="warn">${esc(x)}</div>`).join('');
+  });
+}
+$('btnImport').onclick=()=>$('file').click();
+$('file').onchange=e=>{ readFiles(e.target.files); e.target.value=''; };
+let dragN=0;
+addEventListener('dragenter',e=>{ e.preventDefault(); dragN++; $('drop').hidden=false; });
+addEventListener('dragleave',()=>{ if(--dragN<=0){ dragN=0; $('drop').hidden=true; } });
+addEventListener('dragover',e=>e.preventDefault());
+addEventListener('drop',e=>{ e.preventDefault(); dragN=0; $('drop').hidden=true; if(e.dataTransfer.files.length) readFiles(e.dataTransfer.files); });
+$('btnSample').onclick=()=>{ if(trials.some(t=>t.sample)) return; const l=parseFile($('sampleCsv').textContent,'beispiel_Gast_27Nov26_11_43_12.csv'); l.forEach(t=>t.sample=true); addTrials(l); };
+
+/* ---------- VALD-Import über die lokale VALD-Bridge (siehe vald-bridge/LIESMICH.md) ----------
+   Die App spricht nie direkt mit VALD: Client-ID/Secret liegen nur in der Bridge auf dem eigenen Rechner. */
+const V = (()=>{ const local=/^https?:$/.test(location.protocol)&&/^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+  const iso=x=>x.toISOString().slice(0,10);
+  return { url: local?location.origin:(S.vUrl||'http://127.0.0.1:8787'), status:null, tenants:[], groups:[], profiles:[], tests:null, sel:new Set(), busy:false,
+    tenantId:S.vTenant||'', from:iso(new Date(Date.now()-90*864e5)), to:iso(new Date()), type:S.vType??'' }; })();
+async function bridge(pq){
+  let r; try{ r=await fetch(V.url.replace(/\/$/,'')+pq,{cache:'no-store'}); }
+  catch{ throw new Error('Bridge nicht erreichbar unter '+V.url+'. Läuft die VALD-Bridge (start-windows.bat / start-mac.command)? Die online veröffentlichte App kann keine lokale Bridge erreichen, bitte die heruntergeladene Datei oder http://127.0.0.1:8787 verwenden.'); }
+  const j=await r.json().catch(()=>({})); if(!r.ok) throw new Error(j.error||('Bridge-Fehler '+r.status)); return j;
+}
+function vLog(msg,kind){ const d=document.createElement('div'); d.className=kind||''; d.textContent=new Date().toLocaleTimeString('de-AT')+' · '+msg; $('vLog').prepend(d); while($('vLog').children.length>30) $('vLog').lastChild.remove(); }
+async function vRun(label,fn){ if(V.busy) return; V.busy=true; $('vBusy').textContent=label; ['vConnect','vSearch','vImport'].forEach(id=>$(id).disabled=true);
+  try{ await fn(); }catch(e){ vLog(e.message,'err'); } V.busy=false; $('vBusy').textContent=''; $('vConnect').disabled=$('vSearch').disabled=false; $('vImport').disabled=!V.sel.size; }
+const vOpt=(list,val,first)=>(first?`<option value="">${esc(first)}</option>`:'')+list.map(x=>`<option value="${esc(x.id)}"${x.id===val?' selected':''}>${esc(x.name)}</option>`).join('');
+function vAthOpts(){ const q=$('vQ').value.trim().toLowerCase(), cur0=$('vAth').value, fl=V.profiles.filter(p=>!q||p.name.toLowerCase().includes(q)); $('vAth').innerHTML=vOpt(fl,cur0,`Alle Athlet:innen (${fl.length})`); }
+function renderVald(){
+  $('vTo').textContent='→ Reiter '+TABS[tab].name; $('vUrl').value=V.url;
+  $('vStatus').textContent=V.status?('✓ verbunden'+(V.status.mock?' · Testbetrieb (Demo-Daten)':' · Region '+V.status.region)):'nicht verbunden'; $('vStatus').className='vst'+(V.status?' ok':'');
+  $('vConnect').textContent=V.status?'Neu verbinden':'Verbinden'; $('vHelp').hidden=!!V.status; $('vForm').hidden=!V.status;
+  if(!V.status) return;
+  $('vTenant').innerHTML=vOpt(V.tenants,V.tenantId); $('vGroup').innerHTML=vOpt(V.groups,$('vGroup').value,'Alle Gruppen'); vAthOpts();
+  $('vFrom').value=V.from; $('vToD').value=V.to; $('vType').value=V.type;
+  renderVTests();
+}
+function renderVTests(){
+  const T=V.tests;
+  if(!T){ $('vTbl').innerHTML='<tr><td class="u" colspan="5">Filter setzen und „Tests suchen“.</td></tr>'; $('vImport').disabled=true; return; }
+  if(!T.length){ $('vTbl').innerHTML='<tr><td class="u" colspan="5">Keine Tests gefunden. Zeitraum oder Testart prüfen (leer = alle Testarten).</td></tr>'; $('vImport').disabled=true; return; }
+  $('vTbl').innerHTML=`<thead><tr><th><input type="checkbox" id="vAll"${V.sel.size===T.length?' checked':''} aria-label="Alle auswählen"></th><th>Athlet/in</th><th>Testart</th><th>Datum</th><th>Gewicht</th></tr></thead><tbody>`+
+    T.map(t=>`<tr><td><input type="checkbox" data-vt="${esc(t.testId)}"${V.sel.has(t.testId)?' checked':''} aria-label="auswählen"></td><td>${esc(t.athlete)}</td><td><b>${esc(t.testType)}</b></td><td>${esc(new Date(t.recordedDateUtc).toLocaleString('de-AT',{dateStyle:'medium',timeStyle:'short'}))}</td><td>${t.weight>0?fx(t.weight,1)+' kg':'–'}</td></tr>`).join('')+'</tbody>';
+  $('vImport').disabled=!V.sel.size; $('vImport').textContent=`${V.sel.size} Test(s) in „${TABS[tab].name}“ importieren`;
+}
+$('btnVald').onclick=()=>{ const c=$('valdCard'); c.hidden=!c.hidden; $('btnVald').setAttribute('aria-expanded',!c.hidden); if(!c.hidden){ renderVald(); c.scrollIntoView({block:'nearest'}); } };
+$('vClose').onclick=()=>$('btnVald').click();
+$('vUrl').onchange=e=>{ V.url=e.target.value.trim(); S.vUrl=V.url; save(); };
+$('vConnect').onclick=()=>vRun('Verbinde …',async()=>{
+  V.status=await bridge('/api/status'); V.tenants=(await bridge('/api/tenants')).tenants||[];
+  if(!V.tenants.some(t=>t.id===V.tenantId)) V.tenantId=V.tenants[0]?.id||'';
+  vLog(`Verbunden${V.status.mock?' (Testbetrieb)':' · Region '+V.status.region} · ${V.tenants.length} Tenant(s)`,'ok');
+  await vLoadTenant(); renderVald();
+});
+async function vLoadTenant(){
+  if(!V.tenantId) return; S.vTenant=V.tenantId; save();
+  V.groups=(await bridge('/api/groups?tenantId='+encodeURIComponent(V.tenantId))).groups||[];
+  V.profiles=(await bridge('/api/profiles?tenantId='+encodeURIComponent(V.tenantId))).profiles||[]; V.tests=null; V.sel.clear();
+  vLog(`${V.groups.length} Gruppen, ${V.profiles.length} Athlet:innen geladen`);
+}
+$('vTenant').onchange=e=>{ V.tenantId=e.target.value; vRun('Lade Tenant …',async()=>{ await vLoadTenant(); renderVald(); }); };
+$('vGroup').onchange=e=>vRun('Lade Gruppe …',async()=>{ const g=e.target.value; V.profiles=(await bridge('/api/profiles?tenantId='+encodeURIComponent(V.tenantId)+(g?'&groupId='+encodeURIComponent(g):''))).profiles||[]; vAthOpts(); });
+$('vQ').addEventListener('input',vAthOpts);
+$('vFrom').onchange=e=>V.from=e.target.value; $('vToD').onchange=e=>V.to=e.target.value;
+$('vType').onchange=e=>{ V.type=e.target.value.replace(/\s+/g,'').toUpperCase(); e.target.value=V.type; S.vType=V.type; save(); };
+$('vSearch').onclick=()=>vRun('Suche Tests …',async()=>{
+  const qs=new URLSearchParams({tenantId:V.tenantId, from:V.from, to:V.to});
+  if($('vGroup').value) qs.set('groupId',$('vGroup').value); if($('vAth').value) qs.set('profileId',$('vAth').value); if(V.type) qs.set('testType',V.type);
+  V.tests=(await bridge('/api/tests?'+qs)).tests||[]; V.sel=new Set(V.tests.map(t=>t.testId));
+  vLog(`${V.tests.length} Test(s) gefunden`,'ok'); renderVTests();
+});
+$('vTbl').addEventListener('change',e=>{ const c=e.target; if(c.id==='vAll'){ V.sel=c.checked?new Set(V.tests.map(t=>t.testId)):new Set(); } else if(c.dataset.vt){ c.checked?V.sel.add(c.dataset.vt):V.sel.delete(c.dataset.vt); } renderVTests(); });
+$('vImport').onclick=()=>vRun('Importiere …',async()=>{
+  const list=(V.tests||[]).filter(t=>V.sel.has(t.testId)), tgt=tab, got=[]; let n=0;
+  for(const t of list){
+    $('vBusy').textContent=`Importiere ${++n}/${list.length}: ${t.athlete} · ${t.testType}`;
+    try{
+      const j=await bridge(`/api/import?tenantId=${encodeURIComponent(V.tenantId)}&testId=${encodeURIComponent(t.testId)}&profileId=${encodeURIComponent(t.profileId)}&from=${encodeURIComponent(t.recordedDateUtc.slice(0,10)+'T00:00:00.000Z')}`);
+      for(const f of (j.files||[])){ try{ const l=parseFile(f.text,f.name); l.forEach(x=>{ if(!x.meta.name) x.meta.name=t.athlete; x.vald=t.testId; }); got.push(...l); }catch(e){ vLog(f.name+': '+e.message,'err'); } }
+    }catch(e){ vLog(`${t.athlete} · ${t.testType}: ${e.message}`,'err'); }
+  }
+  if(tab!==tgt) switchTab(tgt);
+  const fresh=got.filter(x=>!trials.some(y=>y.file===x.file));
+  if(fresh.length) addTrials(fresh);
+  vLog(`${fresh.length} Versuch(e) in „${TABS[tgt].name}“ importiert`+(got.length>fresh.length?` (${got.length-fresh.length} bereits vorhanden)`:''),'ok');
+});
+
+/* ---------- Export ---------- */
+function download(name,blob){ const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},500); }
+$('btnCsv').onclick=()=>{
+  if(!trials.length) return;
+  const anyM=Object.values(persons).some(p=>L(p)>0);
+  const ms=METRICS.filter(m=>m.length>1 && (anyM || !/^(M|RT)$/.test(m[2])));
+  const head=['Test','Person','Versuch','Datei','Masse kg','Hebelarm cm','Winkel','Filter Hz','Vorspannung',...ms.map(m=>m[1]+' ['+KIND[m[2]].u()+']'),'Fmax [N/kg]'];
+  const n=v=>isFinite(v)?String(+v.toFixed(4)).replace('.',','):'';
+  const rows=trials.map(t=>{ const p=P(t); return [TABS[tab].name,p.name,t.label,t.file,n(p.mass),n(p.lever),n(p.angle),S.fc,S.net,...ms.map(m=>n(val(t.A.r,m,p))),n(t.A.r.Fmax/MS(p))]; });
+  const csv='﻿'+[head,...rows].map(r=>r.map(x=>{ x=String(x); return /[;"\n]/.test(x)?'"'+x.replace(/"/g,'""')+'"':x; }).join(';')).join('\r\n');
+  download(TABS[tab].name+'_Auswertung.csv', new Blob([csv],{type:'text/csv'}));
+};
+$('btnPng').onclick=()=>{
+  if(!cur) return; const a=$('cvF'), b=$('cvR'), dpr=window.devicePixelRatio||1, hh=40*dpr;
+  const o=document.createElement('canvas'); o.width=a.width; o.height=a.height+b.height+hh; const c=o.getContext('2d');
+  c.fillStyle=resolve('var(--card)'); c.fillRect(0,0,o.width,o.height); c.fillStyle=resolve('var(--ink)'); c.font=`700 ${20*dpr}px "Barlow Condensed",sans-serif`; c.fillText($('chartTitle').textContent,14*dpr,26*dpr);
+  c.drawImage(a,0,hh); c.drawImage(b,0,hh+a.height);
+  o.toBlob(bl=>download(TABS[tab].name+'_'+P(cur).name+'_'+cur.label+'_Kraftkurve.png',bl));
+};
+
+renderSettings(); refreshAll(true);
+try { $('btnSample').click(); } catch(e) { $('warn').innerHTML='<div class="warn">'+esc(e.message)+'</div>'; }
+}
+</script>
+</body>
+</html>

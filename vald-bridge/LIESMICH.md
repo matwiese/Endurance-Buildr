@@ -42,6 +42,8 @@ Die VALD-API arbeitet mit **Client-ID und Client-Secret**. Diese Zugangsdaten d�
 
 Danach im Browser **http://127.0.0.1:8787** öffnen. Die Bridge liefert automatisch `../Isometrie_Kraftanalyse.html` aus (oder eine Datei, die per `BRIDGE_APP` in der `.env` gesetzt ist). In der App den Reiter wählen (z. B. **Isometric Belt Squat**), oben auf **„VALD-Import“** klicken, „Verbinden“, Filter setzen, „Tests suchen“ und „Ausgewählte importieren“. Die Tests landen im gerade offenen Reiter.
 
+In den Reitern **Countermovement Jump** und **Squat Jump** läuft der CMJ Analyzer; dort heißt der Direktimport wie gewohnt Reiter **„VALD-Import“** und nutzt dieselbe Bridge.
+
 Die App funktioniert auch per Doppelklick (als Datei geöffnet), solange die Bridge läuft. Nur die online veröffentlichte Version darf aus Sicherheitsgründen keine lokalen Dienste ansprechen.
 
 ## PDF-Export in einen Ordner
