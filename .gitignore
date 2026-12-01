@@ -1,0 +1,13 @@
+# VALD-Zugangsdaten nie ins Repository
+.env
+*.env.txt
+env
+env.txt
+vald.env
+.env.local
+# eigene Testdaten der Bridge (nur die erfundenen Demo-Dateien werden versioniert)
+vald-bridge/mock/*.csv
+!vald-bridge/mock/Demo_*.csv
+node_modules/
+.DS_Store
+*.log

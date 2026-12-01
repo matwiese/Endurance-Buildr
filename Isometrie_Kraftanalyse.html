@@ -134,11 +134,31 @@ td.u{color:var(--ink2);font-size:12.5px;text-align:left}
 .warn{background:light-dark(#FBF2DC,#2B2310);border-left:4px solid var(--gold);padding:8px 12px;font-size:13.5px;margin-top:10px;border-radius:3px}
 .drop{position:fixed;inset:0;background:color-mix(in srgb,#12161B 80%,transparent);color:#fff;display:flex;align-items:center;justify-content:center;font-family:var(--disp);font-size:36px;z-index:20;border:6px dashed #D8232A}
 .foot{color:var(--ink2);font-size:13px;margin-top:20px}
+.vald{margin-bottom:14px;border-top:4px solid #D8232A}
+.vhead{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.vhead button{min-height:34px;padding:4px 10px}
+.vto{font-family:var(--body);font-size:14px;font-weight:500;color:var(--ink2);margin-left:6px}
+.vrow{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+.vrow label,.vgrid label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--ink2);font-weight:500}
+.vald input,.vald select{font-size:16px;padding:7px 10px;border:1px solid var(--line);border-radius:3px;background:var(--card);color:var(--ink);min-height:40px}
+.vrow input#vUrl{width:min(260px,70vw)}
+.vgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 12px;margin:14px 0 10px}
+.vst{font-size:13.5px;color:var(--ink2);padding-bottom:10px}
+.vst.ok{color:var(--green);font-weight:600}
+.vhelp{background:var(--soft);border-radius:4px;padding:12px 14px;margin-top:12px;font-size:14px}
+.vhelp ol{margin:6px 0;padding-left:20px}
+.vhelp p{margin:6px 0 0;color:var(--ink2);font-size:13px}
+.vlog{font-size:12.5px;color:var(--ink2);margin-top:8px;max-height:90px;overflow:auto}
+.vlog .err{color:var(--red)}
+.vlog .ok{color:var(--green)}
+#vTbl td,#vTbl th{text-align:left}
+#vTbl td:first-child{width:28px}
+@media(max-width:900px){.vgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 details summary{cursor:pointer;font-weight:600}
 @media(max-width:1060px){.grid{grid-template-columns:minmax(0,1fr)}.live{position:static}.lv{grid-template-columns:repeat(3,minmax(0,1fr))}.cols3{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:760px){.cols{grid-template-columns:minmax(0,1fr)}.lv{grid-template-columns:repeat(2,minmax(0,1fr))}.player{grid-template-columns:auto minmax(0,1fr)}.player .tread{grid-column:1/-1}.player .btns.st{grid-column:2;justify-self:end}.lever{grid-template-columns:minmax(0,1fr)}.lever svg{max-width:280px}}
 @media(max-width:600px){table{font-size:13px}th,td{padding:5px 4px}.form{grid-template-columns:minmax(0,1fr)}.fig{height:300px}.kpi b{font-size:27px}}
-@media print{.top .acts,.player,.viewbar,.trials button,.tabs,.snap,.drop{display:none!important}body{background:#fff}.grid{grid-template-columns:minmax(0,1fr) 300px}.card{break-inside:avoid}}
+@media print{#valdCard,.top .acts,.player,.viewbar,.trials button,.tabs,.snap,.drop{display:none!important}body{background:#fff}.grid{grid-template-columns:minmax(0,1fr) 300px}.card{break-inside:avoid}}
 </style>
 </head>
 <body>
@@ -150,6 +170,7 @@ details summary{cursor:pointer;font-weight:600}
     </div>
     <div class="acts">
       <button class="btn-p" id="btnImport" type="button">Rückenstrecker importieren</button>
+      <button class="btn-d" id="btnVald" type="button" aria-expanded="false">VALD-Import</button>
       <button class="btn-d" id="btnSample" type="button">Beispiel laden</button>
       <button class="btn-d" id="btnCsv" type="button">Ergebnisse als CSV</button>
       <button class="btn-d" id="btnPng" type="button">Grafik als PNG</button>
@@ -165,6 +186,40 @@ details summary{cursor:pointer;font-weight:600}
 
 <main class="band">
 <div class="wrap">
+  <section class="card vald" id="valdCard" hidden aria-label="VALD-Import">
+    <div class="vhead"><h2>VALD-Import <span class="vto" id="vTo"></span></h2><button type="button" id="vClose" aria-label="Schließen">✕</button></div>
+    <div class="vrow">
+      <label>VALD-Bridge<input id="vUrl" type="text" spellcheck="false"></label>
+      <button type="button" class="btn-p" id="vConnect">Verbinden</button>
+      <span class="vst" id="vStatus">nicht verbunden</span>
+    </div>
+    <div id="vHelp" class="vhelp">
+      <b>So richtest du den Direktimport ein</b>
+      <ol>
+        <li>Bei VALD (support@vald.com) Zugang zur <i>External API</i> beantragen, mit der Organisations-ID aus VALD Hub, und zusätzlich die Freigabe für <i>ForceDecks test recordings</i> (Rohdaten).</li>
+        <li>Node.js ab Version 18 installieren. Im Ordner <code>vald-bridge</code> „zugangsdaten-einrichten“ doppelklicken und Client-ID, Secret und Region eintragen.</li>
+        <li>„start-windows.bat“ bzw. „start-mac.command“ doppelklicken. Die App öffnet sich dann unter <code>http://127.0.0.1:8787</code>.</li>
+        <li>Ohne VALD-Zugang ausprobieren: „start-testbetrieb“ (liest Demo-CSVs aus <code>vald-bridge/mock</code>).</li>
+      </ol>
+      <p>Die Zugangsdaten bleiben nur in der Bridge auf deinem Rechner. Die online veröffentlichte App kann aus Sicherheitsgründen keine lokale Bridge erreichen.</p>
+    </div>
+    <div id="vForm" hidden>
+      <div class="vgrid">
+        <label>Tenant<select id="vTenant"></select></label>
+        <label>Gruppe<select id="vGroup"></select></label>
+        <label>Athlet/in suchen<input id="vQ" type="search" placeholder="Name …"></label>
+        <label>Athlet/in<select id="vAth"></select></label>
+        <label>Von<input id="vFrom" type="date"></label>
+        <label>Bis<input id="vToD" type="date"></label>
+        <label>Testart (VALD-Kürzel)<input id="vType" type="text" list="vTypes" placeholder="leer = alle"></label>
+        <label>&nbsp;<button type="button" class="btn-p" id="vSearch">Tests suchen</button></label>
+      </div>
+      <datalist id="vTypes"><option value="ISOSQT">Isometric Squat</option><option value="IMTP">Isometric Mid-Thigh Pull</option><option value="ISOT">Isometric Test</option><option value="ISOSQT,IMTP,ISOT">alle isometrischen</option></datalist>
+      <div class="scroll"><table id="vTbl"></table></div>
+      <div class="vrow" style="margin-top:10px"><button type="button" class="btn-p" id="vImport" disabled>Ausgewählte importieren</button><span class="vst" id="vBusy"></span></div>
+    </div>
+    <div class="vlog" id="vLog"></div>
+  </section>
   <div class="trials" id="trials"></div>
 
   <div class="grid">
@@ -5501,7 +5556,10 @@ function parseFile(text, fname){
     const k=(p[0]||'').trim();
     if (!t.length) {
       if (/^(weight|gewicht|body ?mass|körpermasse)/i.test(k)) meta.mass=num(p[1]);
-      if (/^(frequency|frequenz|sampling)/i.test(k)) fsHint=num(p[1])||0;
+      if (/^(frequency|frequenz|sampling|sample rate)/i.test(k)) fsHint=num(p[1])||0;
+      if (/^name$/i.test(k) && p[1] && p[1].trim()) meta.name=p[1].trim();
+      if (/^test$/i.test(k)) meta.test=(p[1]||'').trim();
+      if (/^date$/i.test(k)) { const d=String(p[1]).trim().split(/[ T]/); meta.date=d[0]; meta.time=(d[1]||'').slice(0,8); }
       if (/^recording date/i.test(k)) { const d=String(p[1]).split('T'); meta.date=d[0]; meta.time=(d[1]||'').slice(0,8); }
     }
     const v=p.map(num);
@@ -5672,7 +5730,7 @@ function addTrials(list){
   if(!list[0].sample && trials.some(t=>t.sample)){ trials=trials.filter(t=>!t.sample); Object.keys(persons).forEach(k=>{ if(!trials.some(t=>t.pkey===k)) delete persons[k]; }); if(cur&&cur.sample) cur=null; snaps=[]; }
   const th=list[0].meta.thr; if(isFinite(th)&&th>0&&S.on==='abs'){ S.thrN=th*G; }
   list.forEach(t=>{
-    const p=getPerson(personFromFile(t.file)); t.pkey=p.key; t.tab=tab;
+    const p=getPerson(t.meta.name || personFromFile(t.file)); t.pkey=p.key; t.tab=tab;
     const sg=t.meta.seg; if(isFinite(sg)&&sg>0) p.lever=sg;
     if(isFinite(t.meta.mass)&&t.meta.mass>0){ p.mass=t.meta.mass; savePerson(p); }
     const sameLab=trials.filter(x=>x.pkey===t.pkey && x.label===t.label);
@@ -5685,6 +5743,7 @@ function addTrials(list){
 }
 function switchTab(k){
   stop(); stash(); tab=k; unstash();
+  if(!$('valdCard').hidden) renderVald();
   document.querySelectorAll('#tabs .tab').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===k));
   if(cur) cursorT=cur.A.tOn+cur.A.r.tPk;
   refreshAll(true);
@@ -6036,6 +6095,81 @@ addEventListener('dragleave',()=>{ if(--dragN<=0){ dragN=0; $('drop').hidden=tru
 addEventListener('dragover',e=>e.preventDefault());
 addEventListener('drop',e=>{ e.preventDefault(); dragN=0; $('drop').hidden=true; if(e.dataTransfer.files.length) readFiles(e.dataTransfer.files); });
 $('btnSample').onclick=()=>{ if(trials.some(t=>t.sample)) return; const l=parseFile($('sampleCsv').textContent,'beispiel_Gast_27Nov26_11_43_12.csv'); l.forEach(t=>t.sample=true); addTrials(l); };
+
+/* ---------- VALD-Import über die lokale VALD-Bridge (siehe vald-bridge/LIESMICH.md) ----------
+   Die App spricht nie direkt mit VALD: Client-ID/Secret liegen nur in der Bridge auf dem eigenen Rechner. */
+const V = (()=>{ const local=/^https?:$/.test(location.protocol)&&/^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+  const iso=x=>x.toISOString().slice(0,10);
+  return { url: local?location.origin:(S.vUrl||'http://127.0.0.1:8787'), status:null, tenants:[], groups:[], profiles:[], tests:null, sel:new Set(), busy:false,
+    tenantId:S.vTenant||'', from:iso(new Date(Date.now()-90*864e5)), to:iso(new Date()), type:S.vType??'' }; })();
+async function bridge(pq){
+  let r; try{ r=await fetch(V.url.replace(/\/$/,'')+pq,{cache:'no-store'}); }
+  catch{ throw new Error('Bridge nicht erreichbar unter '+V.url+'. Läuft die VALD-Bridge (start-windows.bat / start-mac.command)? Die online veröffentlichte App kann keine lokale Bridge erreichen, bitte die heruntergeladene Datei oder http://127.0.0.1:8787 verwenden.'); }
+  const j=await r.json().catch(()=>({})); if(!r.ok) throw new Error(j.error||('Bridge-Fehler '+r.status)); return j;
+}
+function vLog(msg,kind){ const d=document.createElement('div'); d.className=kind||''; d.textContent=new Date().toLocaleTimeString('de-AT')+' · '+msg; $('vLog').prepend(d); while($('vLog').children.length>30) $('vLog').lastChild.remove(); }
+async function vRun(label,fn){ if(V.busy) return; V.busy=true; $('vBusy').textContent=label; ['vConnect','vSearch','vImport'].forEach(id=>$(id).disabled=true);
+  try{ await fn(); }catch(e){ vLog(e.message,'err'); } V.busy=false; $('vBusy').textContent=''; $('vConnect').disabled=$('vSearch').disabled=false; $('vImport').disabled=!V.sel.size; }
+const vOpt=(list,val,first)=>(first?`<option value="">${esc(first)}</option>`:'')+list.map(x=>`<option value="${esc(x.id)}"${x.id===val?' selected':''}>${esc(x.name)}</option>`).join('');
+function vAthOpts(){ const q=$('vQ').value.trim().toLowerCase(), cur0=$('vAth').value, fl=V.profiles.filter(p=>!q||p.name.toLowerCase().includes(q)); $('vAth').innerHTML=vOpt(fl,cur0,`Alle Athlet:innen (${fl.length})`); }
+function renderVald(){
+  $('vTo').textContent='→ Reiter '+TABS[tab].name; $('vUrl').value=V.url;
+  $('vStatus').textContent=V.status?('✓ verbunden'+(V.status.mock?' · Testbetrieb (Demo-Daten)':' · Region '+V.status.region)):'nicht verbunden'; $('vStatus').className='vst'+(V.status?' ok':'');
+  $('vConnect').textContent=V.status?'Neu verbinden':'Verbinden'; $('vHelp').hidden=!!V.status; $('vForm').hidden=!V.status;
+  if(!V.status) return;
+  $('vTenant').innerHTML=vOpt(V.tenants,V.tenantId); $('vGroup').innerHTML=vOpt(V.groups,$('vGroup').value,'Alle Gruppen'); vAthOpts();
+  $('vFrom').value=V.from; $('vToD').value=V.to; $('vType').value=V.type;
+  renderVTests();
+}
+function renderVTests(){
+  const T=V.tests;
+  if(!T){ $('vTbl').innerHTML='<tr><td class="u" colspan="5">Filter setzen und „Tests suchen“.</td></tr>'; $('vImport').disabled=true; return; }
+  if(!T.length){ $('vTbl').innerHTML='<tr><td class="u" colspan="5">Keine Tests gefunden. Zeitraum oder Testart prüfen (leer = alle Testarten).</td></tr>'; $('vImport').disabled=true; return; }
+  $('vTbl').innerHTML=`<thead><tr><th><input type="checkbox" id="vAll"${V.sel.size===T.length?' checked':''} aria-label="Alle auswählen"></th><th>Athlet/in</th><th>Testart</th><th>Datum</th><th>Gewicht</th></tr></thead><tbody>`+
+    T.map(t=>`<tr><td><input type="checkbox" data-vt="${esc(t.testId)}"${V.sel.has(t.testId)?' checked':''} aria-label="auswählen"></td><td>${esc(t.athlete)}</td><td><b>${esc(t.testType)}</b></td><td>${esc(new Date(t.recordedDateUtc).toLocaleString('de-AT',{dateStyle:'medium',timeStyle:'short'}))}</td><td>${t.weight>0?fx(t.weight,1)+' kg':'–'}</td></tr>`).join('')+'</tbody>';
+  $('vImport').disabled=!V.sel.size; $('vImport').textContent=`${V.sel.size} Test(s) in „${TABS[tab].name}“ importieren`;
+}
+$('btnVald').onclick=()=>{ const c=$('valdCard'); c.hidden=!c.hidden; $('btnVald').setAttribute('aria-expanded',!c.hidden); if(!c.hidden){ renderVald(); c.scrollIntoView({block:'nearest'}); } };
+$('vClose').onclick=()=>$('btnVald').click();
+$('vUrl').onchange=e=>{ V.url=e.target.value.trim(); S.vUrl=V.url; save(); };
+$('vConnect').onclick=()=>vRun('Verbinde …',async()=>{
+  V.status=await bridge('/api/status'); V.tenants=(await bridge('/api/tenants')).tenants||[];
+  if(!V.tenants.some(t=>t.id===V.tenantId)) V.tenantId=V.tenants[0]?.id||'';
+  vLog(`Verbunden${V.status.mock?' (Testbetrieb)':' · Region '+V.status.region} · ${V.tenants.length} Tenant(s)`,'ok');
+  await vLoadTenant(); renderVald();
+});
+async function vLoadTenant(){
+  if(!V.tenantId) return; S.vTenant=V.tenantId; save();
+  V.groups=(await bridge('/api/groups?tenantId='+encodeURIComponent(V.tenantId))).groups||[];
+  V.profiles=(await bridge('/api/profiles?tenantId='+encodeURIComponent(V.tenantId))).profiles||[]; V.tests=null; V.sel.clear();
+  vLog(`${V.groups.length} Gruppen, ${V.profiles.length} Athlet:innen geladen`);
+}
+$('vTenant').onchange=e=>{ V.tenantId=e.target.value; vRun('Lade Tenant …',async()=>{ await vLoadTenant(); renderVald(); }); };
+$('vGroup').onchange=e=>vRun('Lade Gruppe …',async()=>{ const g=e.target.value; V.profiles=(await bridge('/api/profiles?tenantId='+encodeURIComponent(V.tenantId)+(g?'&groupId='+encodeURIComponent(g):''))).profiles||[]; vAthOpts(); });
+$('vQ').addEventListener('input',vAthOpts);
+$('vFrom').onchange=e=>V.from=e.target.value; $('vToD').onchange=e=>V.to=e.target.value;
+$('vType').onchange=e=>{ V.type=e.target.value.replace(/\s+/g,'').toUpperCase(); e.target.value=V.type; S.vType=V.type; save(); };
+$('vSearch').onclick=()=>vRun('Suche Tests …',async()=>{
+  const qs=new URLSearchParams({tenantId:V.tenantId, from:V.from, to:V.to});
+  if($('vGroup').value) qs.set('groupId',$('vGroup').value); if($('vAth').value) qs.set('profileId',$('vAth').value); if(V.type) qs.set('testType',V.type);
+  V.tests=(await bridge('/api/tests?'+qs)).tests||[]; V.sel=new Set(V.tests.map(t=>t.testId));
+  vLog(`${V.tests.length} Test(s) gefunden`,'ok'); renderVTests();
+});
+$('vTbl').addEventListener('change',e=>{ const c=e.target; if(c.id==='vAll'){ V.sel=c.checked?new Set(V.tests.map(t=>t.testId)):new Set(); } else if(c.dataset.vt){ c.checked?V.sel.add(c.dataset.vt):V.sel.delete(c.dataset.vt); } renderVTests(); });
+$('vImport').onclick=()=>vRun('Importiere …',async()=>{
+  const list=(V.tests||[]).filter(t=>V.sel.has(t.testId)), tgt=tab, got=[]; let n=0;
+  for(const t of list){
+    $('vBusy').textContent=`Importiere ${++n}/${list.length}: ${t.athlete} · ${t.testType}`;
+    try{
+      const j=await bridge(`/api/import?tenantId=${encodeURIComponent(V.tenantId)}&testId=${encodeURIComponent(t.testId)}&profileId=${encodeURIComponent(t.profileId)}&from=${encodeURIComponent(t.recordedDateUtc.slice(0,10)+'T00:00:00.000Z')}`);
+      for(const f of (j.files||[])){ try{ const l=parseFile(f.text,f.name); l.forEach(x=>{ if(!x.meta.name) x.meta.name=t.athlete; x.vald=t.testId; }); got.push(...l); }catch(e){ vLog(f.name+': '+e.message,'err'); } }
+    }catch(e){ vLog(`${t.athlete} · ${t.testType}: ${e.message}`,'err'); }
+  }
+  if(tab!==tgt) switchTab(tgt);
+  const fresh=got.filter(x=>!trials.some(y=>y.file===x.file));
+  if(fresh.length) addTrials(fresh);
+  vLog(`${fresh.length} Versuch(e) in „${TABS[tgt].name}“ importiert`+(got.length>fresh.length?` (${got.length-fresh.length} bereits vorhanden)`:''),'ok');
+});
 
 /* ---------- Export ---------- */
 function download(name,blob){ const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},500); }
