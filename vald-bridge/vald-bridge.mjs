@@ -263,7 +263,7 @@ const server = http.createServer(async (req, res) => {
     if (u.pathname === "/api/status") {
       if (!MOCK_DIR && !(CFG.clientId && CFG.clientSecret)) loadEnv();
       const cred = !!(CFG.clientId && CFG.clientSecret) || !!MOCK_DIR;
-      return json(res, 200, { ok: true, files: true, mock: !!MOCK_DIR, region: CFG.region, credentials: cred, credentialsHint: cred ? "" : credHint(), version: 1 }, origin);
+      return json(res, 200, { ok: true, files: true, mock: !!MOCK_DIR, region: CFG.region, credentials: cred, credentialsHint: cred ? "" : credHint(), version: 2, app: CFG.appFile }, origin);
     }
     if (u.pathname === "/api/tenants") return json(res, 200, { tenants: await API.tenants() }, origin);
     if (u.pathname === "/api/groups") return json(res, 200, { groups: await API.groups(req2(q, "tenantId")) }, origin);
