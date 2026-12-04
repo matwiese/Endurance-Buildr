@@ -30,6 +30,8 @@ export interface SetRecord {
   bw: number | null;
   reps: Rep[];
   source: DataSource;
+  /** Name der Einheit in GymAware (activityName), z. B. "Leistungstest" */
+  activity?: string;
 }
 
 export interface ScoredRep extends Rep {

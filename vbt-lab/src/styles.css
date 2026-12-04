@@ -171,3 +171,11 @@ code{font-size:13px;background:var(--chalk);padding:1px 5px;border-radius:4px}
   .panel{break-inside:avoid;border-color:#ccc}
   .ath-head h1{display:block !important}
 }
+
+.acts{margin-top:14px}
+.acts summary{cursor:pointer;font-weight:500;color:var(--blue)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font:inherit;font-size:13px;border:1px solid var(--rule);background:var(--paper);border-radius:14px;padding:3px 10px;cursor:pointer;color:var(--ink)}
+.chip:hover{border-color:var(--blue)}
+.btn.solid-ink{background:var(--ink);color:var(--paper)}
+.field input[type=date],.field input[type=text]{min-width:150px}

@@ -4,6 +4,7 @@ import {
   byGerman,
   exerciseSettings,
   processSets,
+  setFingerprint,
   type ExerciseOverride,
   type ProcessedSet,
   type SetRecord,
@@ -24,6 +25,10 @@ export interface PersistedState {
   romPct: number;
   roundStep: number;
   compare: Slot[] | null;
+  /** GymAware-Abgleich: Ende des zuletzt abgeglichenen Zeitraums (Unix-Sekunden) */
+  lastSync: number | null;
+  /** GymAware-Abgleich: nur Einheiten, deren Name diesen Text enthält */
+  activityFilter: string;
 }
 
 const INITIAL: PersistedState = {
@@ -33,6 +38,8 @@ const INITIAL: PersistedState = {
   romPct: 85,
   roundStep: 0.5,
   compare: null,
+  lastSync: null,
+  activityFilter: "",
 };
 
 declare global {
@@ -127,14 +134,19 @@ export function useAppState() {
     [update],
   );
 
-  /** Neue Sätze übernehmen; vorhandene Satz-IDs werden ersetzt. */
+  /**
+   * Neue Sätze übernehmen. Ersetzt werden vorhandene Sätze mit gleicher ID oder mit gleichem
+   * Fingerabdruck (Person, Übung, Datum, Uhrzeit, Last) – so entstehen keine Doppelten,
+   * wenn derselbe Satz einmal per CSV und einmal über die API kommt.
+   */
   const mergeSets = useCallback(
     (incoming: SetRecord[]) => {
-      const existing = new Set(state.sets.map((s) => s.id));
-      const replaced = incoming.filter((s) => existing.has(s.id)).length;
       const ids = new Set(incoming.map((s) => s.id));
-      update((s) => ({ sets: [...s.sets.filter((x) => !ids.has(x.id)), ...incoming] }));
-      return { added: incoming.length - replaced, replaced };
+      const prints = new Set(incoming.map(setFingerprint));
+      const isDup = (x: SetRecord) => ids.has(x.id) || prints.has(setFingerprint(x));
+      const replaced = state.sets.filter(isDup).length;
+      update((s) => ({ sets: [...s.sets.filter((x) => !isDup(x)), ...incoming] }));
+      return { added: Math.max(0, incoming.length - replaced), replaced };
     },
     [state.sets, update],
   );

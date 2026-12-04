@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { fmtDate, mapGymAwareSets, type GaAthlete, type GaRecord } from "../engine";
+import type { AppState } from "./store";
 
 interface Status {
   configured: boolean;
@@ -35,7 +37,70 @@ function report(probes: Probe[]) {
  * Der API-Token liegt ausschließlich auf dem Server (server/server.mjs), nie im Browser.
  * Dieser Schritt prüft die Verbindung und zeigt, welche Felder die API liefert.
  */
-export function GymAwarePanel() {
+const DAY = 24 * 3600;
+const isoDay = (unix: number) => {
+  const d = new Date(unix * 1000);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+interface SyncResult {
+  ok?: string;
+  error?: string;
+  details?: string[];
+  activities?: [string, number][];
+}
+
+export function GymAwarePanel({ app }: { app: AppState }) {
+  const { state, update, mergeSets } = app;
+  const now = Math.floor(Date.now() / 1000);
+  const [from, setFrom] = useState(isoDay(state.lastSync ? state.lastSync - DAY : now - 90 * DAY));
+  const [to, setTo] = useState(isoDay(now));
+  const [syncing, setSyncing] = useState(false);
+  const [sync, setSync] = useState<SyncResult | null>(null);
+
+  const runSync = async () => {
+    setSyncing(true);
+    setSync(null);
+    try {
+      const f = Math.floor(new Date(`${from}T00:00:00`).getTime() / 1000);
+      const t = Math.floor(new Date(`${to}T23:59:59`).getTime() / 1000);
+      const r = await fetch(`./api/gymaware/sync?from=${f}&to=${t}`);
+      const body = await r.json();
+      if (!r.ok) throw new Error(body.error ?? `Fehler ${r.status}`);
+      const records = body.records as GaRecord[];
+      const mapped = mapGymAwareSets(records, body.athletes as GaAthlete[], state.activityFilter);
+      const { added, replaced } = mapped.sets.length ? mergeSets(mapped.sets) : { added: 0, replaced: 0 };
+      update({ lastSync: Math.min(t, now) });
+
+      const acts = new Map<string, number>();
+      for (const rec of records) {
+        const a = String(rec.activityName ?? "").trim() || "(ohne Namen)";
+        acts.set(a, (acts.get(a) ?? 0) + 1);
+      }
+      const details: string[] = [];
+      const sk = mapped.skipped;
+      if (sk.filtered) details.push(`${sk.filtered} Sätze aus anderen Einheiten (Filter „${state.activityFilter}“).`);
+      if (sk.deleted) details.push(`${sk.deleted} in GymAware gelöschte Sätze übersprungen.`);
+      if (sk.noLoad) details.push(`${sk.noLoad} Sätze ohne Last oder Zeitpunkt übersprungen.`);
+      if (sk.noReps) {
+        // Diagnose: welche Felder hat eine Wiederholung?
+        const withReps = records.find((x) => Array.isArray(x.reps) && (x.reps as unknown[]).length);
+        const keys = withReps ? Object.keys((withReps.reps as GaRecord[])[0] ?? {}).join(", ") : "–";
+        details.push(`${sk.noReps} Sätze ohne lesbare Wiederholungen übersprungen. Felder einer Wiederholung: ${keys}`);
+      }
+      details.push(...((body.errors as string[]) ?? []));
+      setSync({
+        ok: `${records.length} Sätze aus GymAware geholt (${fmtDate(from)} bis ${fmtDate(to)}): ${mapped.sets.length} übernommen, davon ${added} neu und ${replaced} aktualisiert.`,
+        details,
+        activities: [...acts].sort((a, b) => b[1] - a[1]),
+      });
+    } catch (e) {
+      setSync({ error: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setSyncing(false);
+    }
+  };
+
   const [status, setStatus] = useState<Status | null | "offline">(null);
   const [probes, setProbes] = useState<Probe[] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -97,9 +162,62 @@ export function GymAwarePanel() {
       {status && status !== "offline" && status.configured && (
         <>
           <p>
-            Zugangsdaten sind hinterlegt ({status.base}). Der automatische Import wird im nächsten Schritt freigeschaltet, sobald
-            die Felder der API mit echten Daten geprüft sind.
+            Zugangsdaten sind hinterlegt. Hol die Sätze mit allen Wiederholungen direkt aus der GymAware Cloud. Bereits
+            vorhandene Sätze (auch aus CSV-Importen) werden aktualisiert, nicht verdoppelt.
           </p>
+          <div className="mvt-grid">
+            <label className="field">
+              <span>Von</span>
+              <input type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} />
+            </label>
+            <label className="field">
+              <span>Bis</span>
+              <input type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} />
+            </label>
+            <label className="field">
+              <span>Nur Einheiten, deren Name enthält (optional)</span>
+              <input
+                type="text"
+                value={state.activityFilter}
+                placeholder="z. B. Test"
+                onChange={(e) => update({ activityFilter: e.target.value })}
+              />
+            </label>
+          </div>
+          <div className="row-btns" style={{ marginTop: 12 }}>
+            <button className="btn solid-ink" onClick={runSync} disabled={syncing || !from || !to}>
+              {syncing ? "Abgleich läuft …" : "Jetzt aus GymAware holen"}
+            </button>
+          </div>
+          {state.lastSync && (
+            <p className="hint below">Zuletzt abgeglichen bis {fmtDate(isoDay(state.lastSync))}.</p>
+          )}
+          {sync && (
+            <div className={sync.error ? "msg err" : "msg ok"} role="status">
+              {sync.error ?? sync.ok}
+              {sync.details?.map((d, i) => (
+                <div key={i} className="note">
+                  {d}
+                </div>
+              ))}
+            </div>
+          )}
+          {sync?.activities && sync.activities.length > 0 && (
+            <details className="acts">
+              <summary>Einheiten im Zeitraum ({sync.activities.length})</summary>
+              <p className="hint">Anklicken, um nur diese Einheit zu übernehmen, dann erneut holen.</p>
+              <div className="chips">
+                {sync.activities.map(([name, n]) => (
+                  <button key={name} className="chip" onClick={() => update({ activityFilter: name === "(ohne Namen)" ? "" : name })}>
+                    {name} <span className="muted">{n}</span>
+                  </button>
+                ))}
+              </div>
+            </details>
+          )}
+
+          <details className="acts">
+            <summary>Verbindung prüfen (Diagnose)</summary>
           <div className="row-btns">
             <button className="btn" onClick={test} disabled={busy}>
               {busy ? "Prüfe … (kann bis zu einer Minute dauern)" : "Verbindung testen"}
@@ -141,6 +259,7 @@ export function GymAwarePanel() {
               </p>
             </>
           )}
+          </details>
         </>
       )}
     </section>

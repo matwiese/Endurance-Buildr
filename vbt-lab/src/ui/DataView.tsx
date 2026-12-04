@@ -85,7 +85,7 @@ export function DataView({ app }: { app: AppState }) {
         )}
       </section>
 
-      <GymAwarePanel />
+      <GymAwarePanel app={app} />
 
       <section className="panel">
         <h2>Datenbestand</h2>
@@ -112,7 +112,7 @@ export function DataView({ app }: { app: AppState }) {
                       <td>{fmtDate(d)}</td>
                       <td className="n">{new Set(ds.map((s) => s.athlete)).size}</td>
                       <td className="n">{ds.length}</td>
-                      <td>{[...new Set(ds.map((s) => ({ csv: "CSV", api: "GymAware Cloud", demo: "Beispieldaten" })[s.source]))].join(", ")}</td>
+                      <td>{[...new Set(ds.map((s) => ({ csv: "CSV", api: "GymAware Cloud", demo: "Beispieldaten" } as const)[s.source]))].join(", ")}</td>
                       <td className="n">
                         <button className="linkbtn" onClick={() => update((s) => ({ sets: s.sets.filter((x) => x.date !== d) }))}>
                           Termin löschen

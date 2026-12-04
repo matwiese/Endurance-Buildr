@@ -83,7 +83,7 @@ async function gaGet(path, params = {}) {
 
 /** Felder, die Personen identifizieren können – werden in Testberichten nie angezeigt. */
 const PERSONAL_RE = /name|athlete|born|birth|photo|email|jersey|position|note|comment|phone|address|squad|team|sport/i;
-const isPersonal = (key) => PERSONAL_RE.test(key) && !/exercise|unit|type/i.test(key);
+const isPersonal = (key) => PERSONAL_RE.test(key) && !/exercise|unit|type|activity/i.test(key);
 
 /** Beispiel-Datensatz ohne personenbezogene Felder (nur zum Abgleich der Feldformate). */
 function scrub(row) {
@@ -91,7 +91,8 @@ function scrub(row) {
   const out = {};
   for (const [k, v] of Object.entries(row)) {
     if (isPersonal(k)) out[k] = "«ausgeblendet»";
-    else if (v && typeof v === "object") out[k] = Array.isArray(v) ? `[Liste mit ${v.length} Einträgen]` : scrub(v);
+    else if (Array.isArray(v)) out[k] = { listeMitEintraegen: v.length, ersterEintrag: scrub(v[0]) };
+    else if (v && typeof v === "object") out[k] = scrub(v);
     else out[k] = v;
   }
   return out;
@@ -159,8 +160,9 @@ async function probe() {
   const set = summaries?.rows?.[0];
   const setKeys = set ? Object.keys(set).filter((k) => /set.*(ref|id)|^reference$|^id$/i.test(k)) : [];
   const repVariants = [
+    { start: now - 14 * day, end: now },
     ...setKeys.flatMap((k) => [{ [k]: set[k] }, { setReference: set[k] }, { setId: set[k] }]),
-    ...variants.slice(0, 3),
+    ...variants.slice(1, 3),
   ];
   const seen = new Set();
   for (const v of repVariants) {
@@ -171,6 +173,46 @@ async function probe() {
     if (r.ok && r.count > 0) break;
   }
   return probes;
+}
+
+/**
+ * Holt alle Sätze mit Wiederholungen im Zeitraum [from, to] (Unix-Sekunden).
+ * GymAware lehnt zu lange Zeiträume ab; daher Fenster von 14 Tagen, bei Fehler 400 halbiert.
+ */
+async function syncRange(from, to) {
+  const athletesRes = await gaGet("/athletes");
+  if (!athletesRes.res.ok) throw new Error(`GymAware /athletes: Fehler ${athletesRes.res.status}`);
+  const athletes = parseJsonStream(athletesRes.text).map((a) => ({
+    reference: a.reference,
+    athleteReference: a.athleteReference,
+    firstName: a.firstName,
+    lastName: a.lastName,
+    deleted: a.deleted,
+  }));
+
+  const byRef = new Map();
+  const windows = [];
+  const errors = [];
+  const MIN = 24 * 3600;
+  const queue = [];
+  for (let t = from; t < to; t += 14 * 24 * 3600) queue.push([t, Math.min(to, t + 14 * 24 * 3600)]);
+  while (queue.length) {
+    const [a, b] = queue.shift();
+    const { res, text } = await gaGet("/reps", { start: a, end: b });
+    if (res.status === 400 && b - a > MIN) {
+      const mid = Math.floor((a + b) / 2);
+      queue.unshift([a, mid], [mid, b]);
+      continue;
+    }
+    if (!res.ok) {
+      errors.push(`${new Date(a * 1000).toISOString().slice(0, 10)}–${new Date(b * 1000).toISOString().slice(0, 10)}: Fehler ${res.status} ${text.slice(0, 200)}`);
+      continue;
+    }
+    const rows = parseJsonStream(text);
+    windows.push({ start: a, end: b, count: rows.length });
+    for (const r of rows) if (r && r.reference != null) byRef.set(String(r.reference), r);
+  }
+  return { athletes, records: [...byRef.values()], windows, errors };
 }
 
 const MIME = {
@@ -236,6 +278,14 @@ const server = createServer(async (req, res) => {
     if (pathname === "/api/gymaware/probe") {
       if (!gaConfigured()) return send(res, 400, { probes: [], error: "Keine Zugangsdaten hinterlegt." });
       return send(res, 200, { probes: await probe() });
+    }
+    if (pathname === "/api/gymaware/sync") {
+      if (!gaConfigured()) return send(res, 400, { error: "Keine Zugangsdaten hinterlegt." });
+      const q = new URL(req.url, "http://x").searchParams;
+      const to = Math.floor(Number(q.get("to")) || Date.now() / 1000);
+      const from = Math.floor(Number(q.get("from")) || to - 90 * 24 * 3600);
+      if (!(from < to) || to - from > 5 * 366 * 24 * 3600) return send(res, 400, { error: "Ungültiger Zeitraum (höchstens 5 Jahre)." });
+      return send(res, 200, await syncRange(from, to));
     }
     if (pathname.startsWith("/api/")) return send(res, 404, { error: "Unbekannter Endpunkt" });
     if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, "Methode nicht erlaubt", "text/plain");

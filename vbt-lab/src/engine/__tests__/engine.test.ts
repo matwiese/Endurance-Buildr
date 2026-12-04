@@ -180,3 +180,55 @@ describe("Beispieldaten", () => {
     expect(e1rmValue(p)!).toBeLessThan(115);
   });
 });
+
+describe("GymAware-API-Zuordnung", async () => {
+  const { mapGymAwareSets, setFingerprint, localDateTime } = await import("../gymaware");
+  const athletes = [{ reference: 1, athleteReference: "a1", firstName: "Anna", lastName: "MÜLLER" }];
+  const rec = (extra: Record<string, unknown> = {}) => ({
+    reference: 1050798939673681,
+    recorded: 1795439978,
+    athleteReference: "a1",
+    athleteName: "Anna Müller",
+    athleteWeight: 64.5,
+    exerciseName: "Squat",
+    barWeight: 80,
+    activityName: "Leistungstest Squat",
+    deleted: false,
+    reps: [
+      { meanVelocity: 0.62, peakVelocity: 1.5, meanPower: 500, peakPower: 1600, dip: 0.549, height: 0.105 },
+      { meanVelocity: 0.6, peakVelocity: 1.45, meanPower: 480, peakPower: 1550, dip: 0.55, height: 0.1 },
+    ],
+    ...extra,
+  });
+
+  it("übernimmt Satz, Person (über athleteReference), Last, KG, Reps und Weg", () => {
+    const { sets } = mapGymAwareSets([rec()], athletes);
+    expect(sets).toHaveLength(1);
+    const s = sets[0];
+    expect(s.id).toBe("ga-1050798939673681");
+    expect(s.athlete).toBe("Anna Müller");
+    expect(s.exercise).toBe("Squat");
+    expect(s.load).toBe(80);
+    expect(s.bw).toBe(64.5);
+    expect(s.date).toBe(localDateTime(1795439978).date);
+    expect(s.reps.map((r) => r.rep)).toEqual([1, 2]);
+    expect(s.reps[0]).toMatchObject({ mv: 0.62, pv: 1.5, mp: 500, pp: 1600, rom: 54.9 });
+    expect(s.source).toBe("api");
+  });
+
+  it("überspringt gelöschte Sätze, Sätze ohne Reps und filtert nach Einheit", () => {
+    const r = mapGymAwareSets(
+      [rec({ reference: 1, deleted: true }), rec({ reference: 2, reps: [] }), rec({ reference: 3, activityName: "Training" }), rec({ reference: 4 })],
+      athletes,
+      "test",
+    );
+    expect(r.sets.map((s) => s.id)).toEqual(["ga-4"]);
+    expect(r.skipped).toMatchObject({ deleted: 1, noReps: 1, filtered: 1 });
+  });
+
+  it("erkennt denselben Satz aus CSV und API am Fingerabdruck", () => {
+    const [api] = mapGymAwareSets([rec()], athletes).sets;
+    const csv = { ...api, id: "14845359", source: "csv" as const };
+    expect(setFingerprint(csv)).toBe(setFingerprint(api));
+  });
+});
