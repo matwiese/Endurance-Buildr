@@ -182,6 +182,17 @@ const server = createServer(async (req, res) => {
   }
 });
 
+server.on("error", (e) => {
+  if (e.code === "EADDRINUSE") {
+    console.error(`\nPort ${PORT} ist schon belegt – die App läuft vermutlich bereits in einem anderen Fenster.`);
+    console.error(`Öffne einfach http://${HOST}:${PORT} im Browser.`);
+    console.error(`Oder: anderes Fenster schließen, oder einen anderen Port wählen (Windows: "set PORT=8788", Mac: "PORT=8788 npm start").\n`);
+  } else {
+    console.error("Server konnte nicht starten:", e.message);
+  }
+  process.exit(1);
+});
+
 server.listen(PORT, HOST, () => {
   console.log(`Force-Velocity-Lab läuft auf http://${HOST}:${PORT}`);
   console.log(`GymAware-Zugang: ${gaConfigured() ? "hinterlegt" : "nicht hinterlegt"} (${GA.base})`);
