@@ -1,0 +1,320 @@
+import { useMemo } from "react";
+import { buildProfile, e1rmValue, fmt, fmtDate, isNum, loadTable, lowR2, type Profile } from "../engine";
+import { ProfileChart } from "./Chart";
+import { Key, Kpi, NumInput } from "./components";
+import { datesFor, exercisesFor, setsFor, type AppState, type Slot } from "./store";
+import { C } from "./theme";
+
+export function AthleteView({ app, sel, setSel }: { app: AppState; sel: Required<Slot>; setSel: (s: Partial<Slot>) => void }) {
+  const { processed, athletes, state, update, settingsFor, toggleExcluded } = app;
+  const { athlete, exercise, date } = sel;
+  const settings = settingsFor(exercise);
+  const exercises = exercisesFor(processed, athlete);
+  const dates = datesFor(processed, athlete, exercise);
+
+  const profileOn = (d: string): Profile =>
+    buildProfile(setsFor(processed, athlete, exercise, d), {
+      mvt: settings.mvt,
+      metric: settings.metric,
+      excluded: state.excluded,
+    });
+
+  const prof = useMemo(() => profileOn(date), [processed, athlete, exercise, date, settings.mvt, settings.metric, state.excluded]); // eslint-disable-line react-hooks/exhaustive-deps
+  const history = useMemo(
+    () => dates.map((d) => ({ date: d, p: d === date ? prof : profileOn(d) })),
+    [dates.join(), prof], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const earlier = history.filter((h) => h.date < date).slice(0, 2);
+
+  const { lin, valid, bw, pmax, e1rm } = prof;
+  const rm = e1rmValue(prof);
+  const warns = prof.flags.filter((f) => f.level === "warn");
+  const infos = prof.flags.filter((f) => f.level === "info");
+  const table = loadTable(prof, state.roundStep);
+  const setMvt = (v: number | null) =>
+    update((s) => ({ overrides: { ...s.overrides, [exercise]: { ...s.overrides[exercise], mvt: v } } }));
+  const vLabel = settings.metric === "pv" ? "Peak Velocity" : "Mean Velocity";
+
+  return (
+    <div className="ath">
+      <nav className="roster" aria-label="Athlet:innen">
+        {athletes.map((a) => (
+          <button key={a} className="roster-item" aria-current={a === athlete ? "true" : undefined} onClick={() => setSel({ athlete: a, exercise })}>
+            {a}
+          </button>
+        ))}
+      </nav>
+      <div className="ath-main">
+        <label className="roster-select">
+          <span className="sr">Athlet:in</span>
+          <select value={athlete} onChange={(e) => setSel({ athlete: e.target.value, exercise })}>
+            {athletes.map((a) => (
+              <option key={a}>{a}</option>
+            ))}
+          </select>
+        </label>
+        <header className="ath-head">
+          <h1>{athlete}</h1>
+          <div className="controls">
+            <div className="seg" role="group" aria-label="Übung">
+              {exercises.map((e) => (
+                <button key={e} aria-pressed={e === exercise} onClick={() => setSel({ athlete, exercise: e })}>
+                  {e}
+                </button>
+              ))}
+            </div>
+            <label className="field">
+              <span>Testtermin</span>
+              <select value={date} onChange={(e) => setSel({ athlete, exercise, date: e.target.value })}>
+                {dates.map((d) => (
+                  <option key={d} value={d}>
+                    {fmtDate(d)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              <span>Geschwindigkeit bei 1RM [m/s]</span>
+              <NumInput value={settings.mvt} onChange={setMvt} min={0.05} max={3} placeholder="keine" />
+            </label>
+            <button className="btn subtle print-hide" onClick={() => window.print()}>
+              Drucken
+            </button>
+          </div>
+        </header>
+
+        <div className="kpis">
+          <Kpi
+            label="Geschätztes 1RM"
+            value={rm ? fmt(rm) : "–"}
+            unit=" kg"
+            sub={
+              rm && e1rm?.lo != null
+                ? `90 %: ${fmt(e1rm.lo, 0)}–${fmt(e1rm.hi, 0)} kg · bei ${fmt(settings.mvt, 2)} m/s`
+                : settings.mvt != null
+                  ? `bei ${fmt(settings.mvt, 2)} m/s`
+                  : "keine Geschwindigkeit bei 1RM hinterlegt"
+            }
+          />
+          <Kpi
+            label="1RM relativ"
+            value={rm && bw ? fmt(rm / bw, 2) : "–"}
+            unit=" × KG"
+            sub={bw ? `Körpergewicht ${fmt(bw)} kg` : "ohne Körpergewicht"}
+          />
+          <Kpi label="Pmax" value={pmax ? fmt(pmax.power, 0) : "–"} unit=" W" sub={pmax && bw ? `${fmt(pmax.power / bw)} W/kg` : "nicht bestimmbar"} />
+          <Kpi
+            label="Last bei Pmax"
+            value={pmax ? fmt(pmax.load) : "–"}
+            unit=" kg"
+            sub={pmax && isNum(pmax.v) ? `bei ca. ${fmt(pmax.v, 2)} m/s` : " "}
+          />
+          <Kpi
+            label="Profilgüte R²"
+            value={valid && isNum(lin!.r2) ? fmt(lin!.r2, 2) : "–"}
+            sub={`${prof.nLoads} ${prof.nLoads === 1 ? "Last" : "Lasten"} gewertet`}
+            bad={valid && lowR2(lin!.r2)}
+          />
+        </div>
+
+        {warns.length > 0 && (
+          <div className="banner" role="note">
+            <span>{warns.length === 1 ? "Eine Warnung" : `${warns.length} Warnungen`} zur Datenqualität. Lies die Kennwerte mit Vorsicht.</span>
+            <button className="linkbtn" onClick={() => document.getElementById("quality")?.scrollIntoView({ behavior: "smooth", block: "center" })}>
+              Warnungen ansehen
+            </button>
+          </div>
+        )}
+
+        <section className="panel">
+          <div className="panel-head">
+            <h2>Last-Geschwindigkeits- und Last-Leistungs-Profil</h2>
+            <p className="hint print-hide">Punkt anklicken, um einen Satz aus der Auswertung zu nehmen.</p>
+          </div>
+          <div className="keys">
+            <Key shape="dot" color={C.blue}>
+              {vLabel}, linke Achse
+            </Key>
+            <Key shape="band" color={C.blue}>
+              90-%-Band der Geraden
+            </Key>
+            <Key shape="square" color={C.green}>
+              Mean Power, rechte Achse
+            </Key>
+            <Key shape="dash" color={C.blue}>
+              Verlängerung bis 1RM
+            </Key>
+            <Key shape="diamond" color={C.ink}>
+              Pmax
+            </Key>
+            {prof.exc.length > 0 && <Key shape="hollow">nicht gewertet</Key>}
+            {earlier.length > 0 && (
+              <Key shape="line" color={C.ghost}>
+                frühere Testtermine
+              </Key>
+            )}
+          </div>
+          <ProfileChart
+            mode="both"
+            annotate
+            onToggle={toggleExcluded}
+            height={440}
+            items={[
+              ...earlier.map((h) => ({ key: h.date, prof: h.p, vColor: C.ghost, pColor: C.ghost, muted: true, name: fmtDate(h.date) })),
+              { key: "cur", prof, vColor: C.blue, pColor: C.green },
+            ]}
+          />
+          {valid && (
+            <p className="formula">
+              v = {fmt(lin!.a, 3)} {lin!.b < 0 ? "−" : "+"} {fmt(Math.abs(lin!.b), 4)} × Last
+              <span>
+                Theoretische Maximalgeschwindigkeit ohne Last (V0) {fmt(lin!.a, 2)} m/s, theoretische Maximallast (L0){" "}
+                {fmt(-lin!.a / lin!.b)} kg
+              </span>
+            </p>
+          )}
+        </section>
+
+        <div className="grid2">
+          <section className="panel" id="quality">
+            <h2>Hinweise zur Datenqualität</h2>
+            {prof.flags.length === 0 && <p className="ok">Keine Auffälligkeiten. Das Profil ist sauber.</p>}
+            <ul className="flags">
+              {[...warns, ...infos].map((f, i) => (
+                <li key={i} className={`flag ${f.level}`}>
+                  {f.text}
+                </li>
+              ))}
+            </ul>
+          </section>
+          <section className="panel">
+            <h2>Trainingslasten aus dem Profil</h2>
+            {table.length ? (
+              <table className="tbl">
+                <thead>
+                  <tr>
+                    <th className="n">% 1RM</th>
+                    <th className="n">Last [kg]</th>
+                    <th className="n">Erwartete Geschwindigkeit [m/s]</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {table.map((r) => (
+                    <tr key={r.pct}>
+                      <td className="n">{r.pct} %</td>
+                      <td className="n strong">{fmt(r.load)}</td>
+                      <td className="n">{fmt(r.v, 2)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : (
+              <p className="empty">Ohne gültiges Profil und 1RM lassen sich keine Trainingslasten ableiten.</p>
+            )}
+          </section>
+        </div>
+
+        <section className="panel">
+          <h2>Sätze</h2>
+          <div className="scroll">
+            <table className="tbl">
+              <thead>
+                <tr>
+                  <th className="print-hide">Gewertet</th>
+                  <th className="n">Last [kg]</th>
+                  <th className="n">% KG</th>
+                  <th className="n">Beste Rep [m/s]</th>
+                  <th className="n">Mean Power [W]</th>
+                  <th className="n">W/kg</th>
+                  <th className="n">Weg [cm]</th>
+                  <th>Alle Wiederholungen [m/s]</th>
+                </tr>
+              </thead>
+              <tbody>
+                {prof.all.map((s) => {
+                  const off = !!state.excluded[s.id];
+                  return (
+                    <tr key={s.id} className={off ? "off" : undefined}>
+                      <td className="print-hide">
+                        <input type="checkbox" checked={!off} onChange={() => toggleExcluded(s.id)} aria-label={`Satz mit ${fmt(s.load, 1)} kg werten`} />
+                      </td>
+                      <td className="n strong">{fmt(s.load, 1)}</td>
+                      <td className="n">{bw ? `${Math.round((s.load / bw) * 100)} %` : "–"}</td>
+                      <td className="n strong">{fmt(s.best.v, 2)}</td>
+                      <td className="n">{fmt(s.best.mp, 0)}</td>
+                      <td className="n">{bw && isNum(s.best.mp) ? fmt(s.best.mp / bw) : "–"}</td>
+                      <td className="n">{fmt(s.best.rom)}</td>
+                      <td>
+                        {s.reps.map((r) => (
+                          <span
+                            key={r.rep}
+                            className={`rep${r === s.best ? " best" : ""}${r.valid ? "" : " invalid"}`}
+                            title={
+                              r.valid
+                                ? `Wiederholung ${r.rep}: ${fmt(r.v, 2)} m/s, ${fmt(r.mp, 0)} W, Weg ${fmt(r.rom)} cm`
+                                : `Wiederholung ${r.rep} nicht gewertet: Weg ${fmt(r.rom)} cm, typisch ${fmt(s.typicalRom)} cm`
+                            }
+                          >
+                            {fmt(r.v, 2)}
+                          </span>
+                        ))}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section className="panel">
+          <h2>Verlauf</h2>
+          {history.length > 1 ? (
+            <table className="tbl">
+              <thead>
+                <tr>
+                  <th>Testtermin</th>
+                  <th className="n">1RM [kg]</th>
+                  <th className="n">90-%-Intervall [kg]</th>
+                  <th className="n">Δ 1RM</th>
+                  <th className="n">V0 [m/s]</th>
+                  <th className="n">Pmax [W]</th>
+                  <th className="n">R²</th>
+                </tr>
+              </thead>
+              <tbody>
+                {history.map((h, i) => {
+                  const r = e1rmValue(h.p);
+                  const prev = history[i + 1] ? e1rmValue(history[i + 1].p) : null;
+                  const d = r && prev ? ((r - prev) / prev) * 100 : null;
+                  return (
+                    <tr key={h.date} className={h.date === date ? "current" : undefined}>
+                      <td>{fmtDate(h.date)}</td>
+                      <td className="n strong">{fmt(r)}</td>
+                      <td className="n">{r && h.p.e1rm?.lo != null ? `${fmt(h.p.e1rm.lo, 0)}–${fmt(h.p.e1rm.hi, 0)}` : "–"}</td>
+                      <td className="n">{d == null ? "–" : `${d > 0 ? "+" : ""}${fmt(d)} %`}</td>
+                      <td className="n">{h.p.valid ? fmt(h.p.lin!.a, 2) : "–"}</td>
+                      <td className="n">{h.p.pmax ? fmt(h.p.pmax.power, 0) : "–"}</td>
+                      <td className="n">{h.p.valid && isNum(h.p.lin!.r2) ? fmt(h.p.lin!.r2, 2) : "–"}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          ) : (
+            <p className="empty">
+              Bisher gibt es einen Testtermin für {exercise}. Sobald ein weiterer dazukommt, erscheint hier der Vergleich und im
+              Diagramm das frühere Profil.
+            </p>
+          )}
+          {history.length > 1 && (
+            <p className="hint below">
+              Überlappen sich die 90-%-Intervalle zweier Termine stark, ist eine Veränderung des 1RM noch nicht sicher von der
+              Messunsicherheit zu unterscheiden.
+            </p>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}

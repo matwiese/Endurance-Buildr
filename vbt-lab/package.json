@@ -1,0 +1,32 @@
+{
+  "name": "vbt-lab",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Force-Velocity-Lab: Last-Geschwindigkeits- und Kraft-Geschwindigkeits-Testsoftware für Coaches (GymAware)",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "build:single": "tsc --noEmit && vite build --mode single",
+    "preview": "vite preview",
+    "start": "node server/server.mjs",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "idb-keyval": "^6.2.1",
+    "papaparse": "^5.4.1",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/papaparse": "^5.3.15",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^5.0.0",
+    "typescript": "^5.6.0",
+    "vite": "^7.0.0",
+    "vite-plugin-singlefile": "^2.0.0",
+    "vitest": "^3.2.0"
+  }
+}

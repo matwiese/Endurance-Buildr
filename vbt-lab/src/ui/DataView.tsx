@@ -1,0 +1,287 @@
+import { useState } from "react";
+import { demoSets, fmt, fmtDate, parseGymAwareCsv, type VelocityMetric } from "../engine";
+import { NumInput } from "./components";
+import { GymAwarePanel } from "./GymAwarePanel";
+import type { AppState } from "./store";
+
+type Msg = { ok?: string; error?: string } | null;
+
+export function DataView({ app }: { app: AppState }) {
+  const { state, update, processed, exercises, settingsFor, mergeSets } = app;
+  const [msg, setMsg] = useState<Msg>(null);
+  const [over, setOver] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const readFiles = async (files: FileList | File[]) => {
+    const out: string[] = [];
+    const errs: string[] = [];
+    for (const f of Array.from(files)) {
+      try {
+        const r = parseGymAwareCsv(await f.text());
+        if ("error" in r) errs.push(`${f.name}: ${r.error}`);
+        else {
+          const { added, replaced } = mergeSets(r.sets);
+          const dates = [...new Set(r.sets.map((s) => s.date))].sort().map(fmtDate).join(", ");
+          out.push(`${f.name}: ${r.sets.length} Sätze vom ${dates} importiert (${added} neu, ${replaced} überschrieben).${r.warnings.length ? " " + r.warnings.join(" ") : ""}`);
+        }
+      } catch (e) {
+        errs.push(`${f.name} konnte nicht gelesen werden (${e}).`);
+      }
+    }
+    setMsg(errs.length ? { error: [...errs, ...out].join(" ") } : { ok: out.join(" ") });
+  };
+
+  const dates = [...new Set(state.sets.map((s) => s.date))].sort().reverse();
+  const nAthletes = new Set(state.sets.map((s) => s.athlete)).size;
+  const dropped = processed.filter((s) => s.fastestDropped).length;
+  const nExcluded = Object.keys(state.excluded).length;
+  const setOverride = (ex: string, patch: { mvt?: number | null; metric?: VelocityMetric }) =>
+    update((s) => ({ overrides: { ...s.overrides, [ex]: { ...s.overrides[ex], ...patch } } }));
+  const resetOverride = (ex: string) =>
+    update((s) => {
+      const o = { ...s.overrides };
+      delete o[ex];
+      return { overrides: o };
+    });
+
+  return (
+    <div className="page narrow">
+      <h1>Daten und Einstellungen</h1>
+
+      <section className="panel">
+        <h2>Export importieren</h2>
+        <p>
+          Lade den GymAware-Export „Rep-Statistik“ als CSV hoch, auch mehrere Dateien auf einmal. Neue Testtermine kommen zu den
+          vorhandenen Daten dazu. Sätze, die schon vorhanden sind, werden überschrieben.
+        </p>
+        <label
+          className={`drop${over ? " over" : ""}`}
+          onDragOver={(e) => {
+            e.preventDefault();
+            setOver(true);
+          }}
+          onDragLeave={() => setOver(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setOver(false);
+            readFiles(e.dataTransfer.files);
+          }}
+        >
+          <span>CSV-Dateien auswählen oder hierher ziehen</span>
+          <input
+            type="file"
+            accept=".csv,text/csv"
+            multiple
+            onChange={(e) => {
+              if (e.target.files) readFiles(e.target.files);
+              e.target.value = "";
+            }}
+          />
+        </label>
+        {msg && (
+          <p className={msg.error ? "msg err" : "msg ok"} role="status">
+            {msg.error || msg.ok}
+          </p>
+        )}
+      </section>
+
+      <GymAwarePanel />
+
+      <section className="panel">
+        <h2>Datenbestand</h2>
+        {state.sets.length ? (
+          <>
+            <p>
+              {nAthletes} Athlet:innen, {state.sets.length} Sätze. Testtermine: {dates.map(fmtDate).join(", ")}.
+            </p>
+            <table className="tbl compact">
+              <thead>
+                <tr>
+                  <th>Testtermin</th>
+                  <th className="n">Athlet:innen</th>
+                  <th className="n">Sätze</th>
+                  <th>Quelle</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {dates.map((d) => {
+                  const ds = state.sets.filter((s) => s.date === d);
+                  return (
+                    <tr key={d}>
+                      <td>{fmtDate(d)}</td>
+                      <td className="n">{new Set(ds.map((s) => s.athlete)).size}</td>
+                      <td className="n">{ds.length}</td>
+                      <td>{[...new Set(ds.map((s) => ({ csv: "CSV", api: "GymAware Cloud", demo: "Beispieldaten" })[s.source]))].join(", ")}</td>
+                      <td className="n">
+                        <button className="linkbtn" onClick={() => update((s) => ({ sets: s.sets.filter((x) => x.date !== d) }))}>
+                          Termin löschen
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </>
+        ) : (
+          <p className="empty">Noch keine Daten. Importiere einen Export oder lade die Beispieldaten.</p>
+        )}
+        <div className="row-btns">
+          <button
+            className="btn"
+            onClick={() => {
+              const r = mergeSets(demoSets());
+              setMsg({ ok: `Beispieldaten geladen (${r.added} Sätze, fiktive Personen).` });
+            }}
+          >
+            Beispieldaten laden
+          </button>
+          <button className="btn" disabled={!nExcluded} onClick={() => update({ excluded: {} })}>
+            {nExcluded === 0 ? "Keine Sätze ausgeschlossen" : nExcluded === 1 ? "Ausgeschlossenen Satz wieder werten" : `${nExcluded} ausgeschlossene Sätze wieder werten`}
+          </button>
+          {!confirmDelete ? (
+            <button className="btn danger" disabled={!state.sets.length} onClick={() => setConfirmDelete(true)}>
+              Alle Daten löschen
+            </button>
+          ) : (
+            <>
+              <button
+                className="btn danger solid"
+                onClick={() => {
+                  update({ sets: [], excluded: {}, compare: null });
+                  setConfirmDelete(false);
+                  setMsg({ ok: "Alle Messdaten wurden auf diesem Gerät gelöscht." });
+                }}
+              >
+                Wirklich alle Messdaten löschen
+              </button>
+              <button className="btn" onClick={() => setConfirmDelete(false)}>
+                Abbrechen
+              </button>
+            </>
+          )}
+        </div>
+      </section>
+
+      <section className="panel">
+        <h2>Auswertung einstellen</h2>
+        <div className="mvt-grid">
+          <label className="field wide">
+            <span>Mindestweg einer Wiederholung, in % des typischen Wegs der Person in dieser Übung</span>
+            <NumInput value={state.romPct} step={1} min={50} max={100} onChange={(v) => v != null && update({ romPct: Math.min(100, Math.max(50, v)) })} />
+          </label>
+          <label className="field">
+            <span>Lasten runden auf [kg]</span>
+            <select value={state.roundStep} onChange={(e) => update({ roundStep: parseFloat(e.target.value) })}>
+              {[0.5, 1, 1.25, 2.5, 5].map((v) => (
+                <option key={v} value={v}>
+                  {fmt(v, v % 1 ? 2 : 0)}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <p className="hint">
+          Aktuell{" "}
+          {dropped === 0
+            ? "wird keine schnellste Wiederholung"
+            : dropped === 1
+              ? "wird in einem Satz die schnellste Wiederholung"
+              : `wird in ${dropped} Sätzen die schnellste Wiederholung`}{" "}
+          wegen zu kurzen Wegs übergangen.
+        </p>
+
+        <h3>Übungen</h3>
+        {exercises.length ? (
+          <div className="scroll">
+            <table className="tbl compact">
+              <thead>
+                <tr>
+                  <th>Übung im Export</th>
+                  <th>Erkannt als</th>
+                  <th>Metrik</th>
+                  <th className="n">v bei 1RM [m/s]</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {exercises.map((ex) => {
+                  const st = settingsFor(ex);
+                  const custom = !!state.overrides[ex];
+                  return (
+                    <tr key={ex}>
+                      <td className="strong">{ex}</td>
+                      <td>
+                        {st.def.label}
+                        <div className="note">{st.def.mvtNote}</div>
+                      </td>
+                      <td>
+                        <select value={st.metric} onChange={(e) => setOverride(ex, { metric: e.target.value as VelocityMetric })}>
+                          <option value="mv">Mean Velocity</option>
+                          <option value="pv">Peak Velocity</option>
+                        </select>
+                      </td>
+                      <td className="n">
+                        <NumInput
+                          value={st.mvt}
+                          min={0.05}
+                          max={3}
+                          placeholder="kein 1RM"
+                          ariaLabel={`Geschwindigkeit bei 1RM für ${ex}`}
+                          onChange={(v) => setOverride(ex, { mvt: v })}
+                        />
+                      </td>
+                      <td>
+                        <button className="linkbtn" disabled={!custom} onClick={() => resetOverride(ex)}>
+                          {custom ? "Standard" : ""}
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="empty">Sobald Daten da sind, erscheinen hier die Übungen mit ihren Einstellungen.</p>
+        )}
+        <p className="hint">Ein leeres Feld bei „v bei 1RM“ bedeutet: Profil und Pmax ja, aber keine 1RM-Schätzung.</p>
+      </section>
+
+      <section className="panel prose">
+        <h2>So wird gerechnet</h2>
+        <p>
+          Pro Satz zählt die schnellste Wiederholung, sofern ihr Weg mindestens den eingestellten Anteil des typischen Wegs
+          erreicht. Typisch heißt: Median aller Wiederholungen der Person in dieser Übung. So fallen abgebrochene oder verkürzte
+          Wiederholungen heraus.
+        </p>
+        <p>
+          Durch die besten Wiederholungen aller gewerteten Sätze wird eine Gerade gelegt (lineare Regression, Geschwindigkeit über
+          Last). Das geschätzte 1RM ist die Last, bei der diese Gerade die eingestellte Geschwindigkeit bei 1RM erreicht.
+        </p>
+        <p>
+          <strong>Neu: 90-%-Intervall.</strong> Aus der Streuung der Punkte um die Gerade folgt, wie genau das 1RM bestimmt ist
+          (Delta-Methode, t-Verteilung). Das Intervall wird breiter, je weniger Lasten es gibt, je stärker die Punkte streuen und je
+          weiter das 1RM über der schwersten getesteten Last liegt. Das hellblaue Band im Diagramm zeigt denselben Bereich für die
+          ganze Gerade. Bei nur zwei Lasten lässt sich kein Intervall angeben.
+        </p>
+        <p>
+          Pmax stammt aus einer Parabel durch die Mean-Power-Werte über der Last; ihr Scheitel ist die Last mit maximaler Leistung.
+          Die Geschwindigkeit bei Pmax wird aus dem Last-Geschwindigkeits-Profil abgelesen. Öffnet sich die Parabel nach oben, gibt
+          es kein Maximum im Messbereich und die App zeigt keinen Wert.
+        </p>
+        <p>
+          Der GymAware-Export enthält die Mean Velocity der gesamten konzentrischen Phase, nicht die Mean Propulsive Velocity. Bei
+          leichten Lasten ist die Mean Velocity etwas niedriger. Literaturwerte für die Geschwindigkeit bei 1RM beziehen sich oft
+          auf die Propulsive Velocity; verwende deshalb möglichst eigene Referenzwerte und bleib bei einem Wert, damit Tests
+          vergleichbar sind. Bei Power Clean und Power Snatch wertet die App standardmäßig die Peak Velocity und schätzt kein 1RM.
+        </p>
+        <p>
+          Deine Daten, ausgeschlossenen Sätze und Einstellungen werden in diesem Browser auf diesem Gerät gespeichert
+          (IndexedDB). Es werden keine Messdaten an Dritte übertragen.
+        </p>
+      </section>
+    </div>
+  );
+}
