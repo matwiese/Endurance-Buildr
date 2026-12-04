@@ -10,7 +10,24 @@ interface Probe {
   status: number;
   count?: number;
   fields?: string[];
+  /** Beispiel-Datensatz, personenbezogene Felder sind serverseitig ausgeblendet */
+  sample?: unknown;
   error?: string;
+}
+
+/** Textbericht zum Kopieren in den Chat (enthält keine Personendaten). */
+function report(probes: Probe[]) {
+  return probes
+    .map((p) =>
+      [
+        `${p.endpoint} -> ${p.ok ? `OK, ${p.count ?? 0} Datensätze` : `Fehler ${p.status}: ${p.error ?? ""}`}`,
+        p.fields?.length ? `  Felder: ${p.fields.join(", ")}` : "",
+        p.sample ? `  Beispiel: ${JSON.stringify(p.sample)}` : "",
+      ]
+        .filter(Boolean)
+        .join("\n"),
+    )
+    .join("\n\n");
 }
 
 /**
@@ -22,6 +39,7 @@ export function GymAwarePanel() {
   const [status, setStatus] = useState<Status | null | "offline">(null);
   const [probes, setProbes] = useState<Probe[] | null>(null);
   const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     fetch("./api/gymaware/status")
@@ -31,6 +49,7 @@ export function GymAwarePanel() {
 
   const test = async () => {
     setBusy(true);
+    setCopied(false);
     try {
       const r = await fetch("./api/gymaware/probe");
       setProbes((await r.json()).probes);
@@ -39,6 +58,23 @@ export function GymAwarePanel() {
     } finally {
       setBusy(false);
     }
+  };
+
+  const copy = async () => {
+    if (!probes) return;
+    const text = report(probes);
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      // Fallback für Browser ohne Clipboard-Zugriff
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      ta.remove();
+    }
+    setCopied(true);
   };
 
   return (
@@ -64,32 +100,46 @@ export function GymAwarePanel() {
             Zugangsdaten sind hinterlegt ({status.base}). Der automatische Import wird im nächsten Schritt freigeschaltet, sobald
             die Felder der API mit echten Daten geprüft sind.
           </p>
-          <button className="btn" onClick={test} disabled={busy}>
-            {busy ? "Prüfe …" : "Verbindung testen"}
-          </button>
+          <div className="row-btns">
+            <button className="btn" onClick={test} disabled={busy}>
+              {busy ? "Prüfe … (kann bis zu einer Minute dauern)" : "Verbindung testen"}
+            </button>
+            {probes && (
+              <button className="btn" onClick={copy}>
+                {copied ? "Kopiert – jetzt im Chat einfügen" : "Ergebnis kopieren"}
+              </button>
+            )}
+          </div>
           {probes && (
-            <table className="tbl compact" style={{ marginTop: 12 }}>
-              <thead>
-                <tr>
-                  <th>Endpunkt</th>
-                  <th>Ergebnis</th>
-                  <th>Felder</th>
-                </tr>
-              </thead>
-              <tbody>
-                {probes.map((p) => (
-                  <tr key={p.endpoint}>
-                    <td>
-                      <code>{p.endpoint}</code>
-                    </td>
-                    <td className={p.ok ? "okc" : "bad"}>
-                      {p.ok ? `OK, ${p.count ?? 0} Datensätze` : `Fehler ${p.status || ""} ${p.error ?? ""}`}
-                    </td>
-                    <td className="note">{p.fields?.join(", ")}</td>
+            <>
+              <table className="tbl compact" style={{ marginTop: 12 }}>
+                <thead>
+                  <tr>
+                    <th>Endpunkt</th>
+                    <th>Ergebnis</th>
+                    <th>Felder</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {probes.map((p, i) => (
+                    <tr key={i}>
+                      <td>
+                        <code>{p.endpoint}</code>
+                      </td>
+                      <td className={p.ok ? "okc" : "bad"}>
+                        {p.ok ? `OK, ${p.count ?? 0} Datensätze` : `Fehler ${p.status || ""}`}
+                        {!p.ok && p.error && <div className="note">{p.error}</div>}
+                      </td>
+                      <td className="note">{p.fields?.join(", ")}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <p className="hint below">
+                Der Bericht enthält Feldnamen, Fehlermeldungen und je einen Beispiel-Datensatz. Namen, Geburtsdaten, Fotos und
+                Personen-IDs sind ausgeblendet.
+              </p>
+            </>
           )}
         </>
       )}

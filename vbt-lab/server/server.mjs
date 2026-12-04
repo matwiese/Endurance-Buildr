@@ -81,30 +81,94 @@ async function gaGet(path, params = {}) {
   return { res, text };
 }
 
-/** Testet die bekannten Endpunkte und meldet nur Anzahl und Feldnamen (keine Personendaten). */
+/** Felder, die Personen identifizieren können – werden in Testberichten nie angezeigt. */
+const PERSONAL_RE = /name|athlete|born|birth|photo|email|jersey|position|note|comment|phone|address|squad|team|sport/i;
+const isPersonal = (key) => PERSONAL_RE.test(key) && !/exercise|unit|type/i.test(key);
+
+/** Beispiel-Datensatz ohne personenbezogene Felder (nur zum Abgleich der Feldformate). */
+function scrub(row) {
+  if (!row || typeof row !== "object") return row;
+  const out = {};
+  for (const [k, v] of Object.entries(row)) {
+    if (isPersonal(k)) out[k] = "«ausgeblendet»";
+    else if (v && typeof v === "object") out[k] = Array.isArray(v) ? `[Liste mit ${v.length} Einträgen]` : scrub(v);
+    else out[k] = v;
+  }
+  return out;
+}
+
+async function attempt(path, params) {
+  // In der Anzeige werden personenbezogene Parameter (z. B. athleteReference) maskiert
+  const shown = Object.fromEntries(Object.entries(params).map(([k, v]) => [k, isPersonal(k) ? "«ID»" : v]));
+  const endpoint = path + (Object.keys(shown).length ? "?" + new URLSearchParams(shown) : "");
+  try {
+    const { res, text } = await gaGet(path, params);
+    if (!res.ok) {
+      // Fehlertext von GymAware (gekürzt) hilft beim Finden der richtigen Parameter
+      return { endpoint, ok: false, status: res.status, error: text.replace(/\s+/g, " ").trim().slice(0, 300) || res.statusText };
+    }
+    const rows = parseJsonStream(text);
+    const fields = [...new Set(rows.slice(0, 50).flatMap((r) => Object.keys(r ?? {})))];
+    return { endpoint, ok: true, status: res.status, count: rows.length, fields, sample: scrub(rows[0]), rows };
+  } catch (e) {
+    return { endpoint, ok: false, status: 0, error: e.message };
+  }
+}
+
+/**
+ * Testet die Endpunkte mit mehreren Parameter-Varianten (die genaue Schreibweise der
+ * GymAware-API ist noch unbekannt) und meldet Anzahl, Feldnamen, einen Beispiel-Datensatz
+ * ohne Personendaten und die Fehlermeldungen von GymAware.
+ */
 async function probe() {
   const now = Math.floor(Date.now() / 1000);
-  const from = now - 90 * 24 * 3600;
-  const targets = [
-    ["/athletes", {}],
-    ["/summaries", { start: from, end: now }],
-    ["/reps", { start: from, end: now }],
-  ];
+  const day = 24 * 3600;
+  const iso = (t) => new Date(t * 1000).toISOString().slice(0, 10);
   const probes = [];
-  for (const [path, params] of targets) {
-    const endpoint = path + (Object.keys(params).length ? "?" + new URLSearchParams(params) : "");
-    try {
-      const { res, text } = await gaGet(path, params);
-      if (!res.ok) {
-        probes.push({ endpoint, ok: false, status: res.status, error: res.statusText });
-        continue;
-      }
-      const rows = parseJsonStream(text);
-      const fields = [...new Set(rows.slice(0, 50).flatMap((r) => Object.keys(r ?? {})))];
-      probes.push({ endpoint, ok: true, status: res.status, count: rows.length, fields });
-    } catch (e) {
-      probes.push({ endpoint, ok: false, status: 0, error: e.message });
+  const push = (r) => {
+    const { rows, ...rest } = r;
+    probes.push(rest);
+    return r;
+  };
+
+  const ath = push(await attempt("/athletes", {}));
+  const someAthlete = ath.rows?.find((a) => !a.deleted) ?? ath.rows?.[0];
+  const athRef = someAthlete?.athleteReference ?? someAthlete?.reference;
+
+  const variants = [
+    { start: now - 14 * day, end: now },
+    { start: (now - 14 * day) * 1000, end: now * 1000 },
+    { start: iso(now - 14 * day), end: iso(now) },
+    { startDate: iso(now - 14 * day), endDate: iso(now) },
+    { from: now - 14 * day, to: now },
+    { modifiedSince: now - 14 * day },
+    {},
+    ...(athRef ? [{ athleteReference: athRef }, { athleteReference: athRef, start: now - 365 * day, end: now }] : []),
+  ];
+
+  let summaries = null;
+  for (const v of variants) {
+    const r = push(await attempt("/summaries", v));
+    if (r.ok) {
+      summaries = r;
+      if (r.count > 0) break;
     }
+  }
+
+  // Reps: zuerst mit denselben Parametern, dann mit einer Satz-Referenz aus /summaries
+  const set = summaries?.rows?.[0];
+  const setKeys = set ? Object.keys(set).filter((k) => /set.*(ref|id)|^reference$|^id$/i.test(k)) : [];
+  const repVariants = [
+    ...setKeys.flatMap((k) => [{ [k]: set[k] }, { setReference: set[k] }, { setId: set[k] }]),
+    ...variants.slice(0, 3),
+  ];
+  const seen = new Set();
+  for (const v of repVariants) {
+    const key = JSON.stringify(v);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const r = push(await attempt("/reps", v));
+    if (r.ok && r.count > 0) break;
   }
   return probes;
 }
