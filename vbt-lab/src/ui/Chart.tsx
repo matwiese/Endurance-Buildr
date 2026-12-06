@@ -138,7 +138,11 @@ export function ProfileChart({ items, mode, rel = false, onToggle, height = 420,
 
   const showV = mode !== "p";
   const showP = mode !== "v";
-  const metricLabel = all.some((s) => s.item.prof.metric === "pv") ? "Peak Velocity" : "Mean Velocity";
+  const metricLabel = all.some((s) => s.item.prof.metric === "pv")
+    ? "Peak Velocity"
+    : all.some((s) => s.item.prof.metric === "mpv")
+      ? "Mean Propulsive Velocity"
+      : "Mean Velocity";
 
   // ---- Achsen
   const xs = all.flatMap((s) => [

@@ -1,7 +1,9 @@
 import { median, isNum } from "./stats";
 import type { ProcessedSet, Rep, ScoredRep, SetRecord, VelocityMetric } from "./types";
 
-export const repVelocity = (r: Rep, metric: VelocityMetric) => (metric === "pv" && isNum(r.pv) ? r.pv : r.mv);
+/** Geschwindigkeit in der gewählten Metrik; fehlt sie, wird die Mean Velocity verwendet. */
+export const repVelocity = (r: Rep, metric: VelocityMetric) =>
+  metric === "pv" && isNum(r.pv) ? r.pv : metric === "mpv" && isNum(r.mpv) ? r.mpv : r.mv;
 
 const fastestOf = (reps: ScoredRep[]) => reps.reduce<ScoredRep | null>((b, r) => (!b || r.v > b.v ? r : b), null);
 

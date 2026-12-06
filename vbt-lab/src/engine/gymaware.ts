@@ -22,15 +22,6 @@ export interface GaAthlete {
 
 export type GaRecord = Record<string, unknown>;
 
-const num = (o: GaRecord, ...keys: string[]): number | null => {
-  for (const k of keys) {
-    const v = o[k];
-    const n = typeof v === "string" ? parseFloat(v) : v;
-    if (isNum(n)) return n;
-  }
-  return null;
-};
-
 /** Datum und Uhrzeit in der lokalen Zeitzone des Browsers (wie im CSV-Export). */
 export function localDateTime(unixSeconds: number): { date: string; time: string } {
   const d = new Date(unixSeconds * 1000);
@@ -41,21 +32,41 @@ export function localDateTime(unixSeconds: number): { date: string; time: string
   };
 }
 
+/** Feldname vereinheitlichen: "Mean Velocity (m/s)" -> "meanvelocityms" */
+const norm = (k: string) => k.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+/** Liest das erste vorhandene Feld (Schreibweise egal), auch wenn der Wert als Text kommt. */
+function pick(r: GaRecord, ...keys: string[]): number | null {
+  const idx = new Map(Object.keys(r).map((k) => [norm(k), k]));
+  for (const k of keys) {
+    const real = idx.get(norm(k));
+    if (real === undefined) continue;
+    const v = r[real];
+    const n = typeof v === "string" ? parseFloat(v.replace(",", ".")) : v;
+    if (isNum(n)) return n;
+  }
+  return null;
+}
+
+/**
+ * Eine Wiederholung aus der API. GymAware verwendet hier dieselben Spaltennamen wie im
+ * CSV-Export (z. B. "Mean Velocity (m/s)", "Lift Distance (m)", "REPNUM"); camelCase wird
+ * zur Sicherheit ebenfalls akzeptiert.
+ */
 export function mapRep(r: GaRecord, index: number): Rep | null {
-  const mv = num(r, "meanVelocity", "mean_velocity", "meanVel", "mv");
+  const mv = pick(r, "Mean Velocity (m/s)", "Conc Mean Velocity (m/s)", "meanVelocity");
   if (mv == null) return null;
-  // Weg: explizites Distanzfeld, sonst der größere Wert aus Absenkung (dip) und Hubhöhe (height)
-  const explicit = num(r, "liftDistance", "distance", "rangeOfMotion", "rom", "displacement");
-  const dip = num(r, "dip");
-  const height = num(r, "height");
-  const distM = explicit ?? (dip != null || height != null ? Math.max(dip ?? 0, height ?? 0) : null);
+  const dist = pick(r, "Lift Distance (m)", "liftDistance", "Vertical Distance (m)");
   return {
-    rep: num(r, "repNumber", "number", "rep", "index") ?? index + 1,
+    rep: pick(r, "REPNUM", "Rep Number", "repNumber") ?? index + 1,
     mv,
-    pv: num(r, "peakVelocity", "peak_velocity", "peakVel", "pv"),
-    mp: num(r, "meanPower", "mean_power", "mp"),
-    pp: num(r, "peakPower", "peak_power", "pp"),
-    rom: distM != null && distM > 0 ? Math.round(distM * 1000) / 10 : null,
+    pv: pick(r, "Peak Velocity (m/s)", "Conc Peak Velocity (m/s)", "peakVelocity"),
+    mp: pick(r, "Mean Power (W)", "Conc Mean Power (W)", "meanPower"),
+    pp: pick(r, "Peak Power (W)", "Conc Peak Power (W)", "peakPower"),
+    rom: dist != null && dist > 0 ? Math.round(dist * 1000) / 10 : null,
+    mpv: pick(r, "Mean Propulsive Velocity (m/s)", "meanPropulsiveVelocity"),
+    mf: pick(r, "Mean Force (N)", "Conc Mean Force (N)", "meanForce"),
+    pf: pick(r, "Peak Force (N)", "Conc Peak Force (N)", "peakForce"),
   };
 }
 
@@ -91,8 +102,8 @@ export function mapGymAwareSets(records: GaRecord[], athletes: GaAthlete[], acti
     }
     const id = String(rec.reference ?? "");
     if (!id || seen.has(id)) continue;
-    const load = num(rec, "barWeight", "totalWeight", "weight", "load");
-    const recorded = num(rec, "recorded", "timestamp", "start");
+    const load = pick(rec, "barWeight", "totalWeight", "weight", "load");
+    const recorded = pick(rec, "recorded", "timestamp", "start");
     if (load == null || recorded == null) {
       skipped.noLoad++;
       continue;
@@ -105,7 +116,7 @@ export function mapGymAwareSets(records: GaRecord[], athletes: GaAthlete[], acti
     }
     const a = byRef.get(String(rec.athleteReference ?? ""));
     const name = a?.firstName || a?.lastName ? personName(a.firstName, a.lastName) : String(rec.athleteName ?? "Unbekannt").trim();
-    const bw = num(rec, "athleteWeight", "bodyWeight", "bodyMass");
+    const bw = pick(rec, "athleteWeight", "bodyWeight", "bodyMass");
     const { date, time } = localDateTime(recorded);
     seen.add(id);
     sets.push({

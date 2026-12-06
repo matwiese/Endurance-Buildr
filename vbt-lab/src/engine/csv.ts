@@ -104,6 +104,9 @@ export function parseGymAwareCsv(text: string): CsvResult {
       mp: num("mean power (w)"),
       pp: num("peak power (w)"),
       rom: dist == null ? null : Math.round(dist * 1e3) / 10,
+      mpv: num("mean propulsive velocity (m/s)"),
+      mf: num("mean force (n)"),
+      pf: num("peak force (n)"),
     };
     set.reps.push(rep);
   }

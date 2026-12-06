@@ -127,9 +127,10 @@ export function buildProfile(sets: ProcessedSet[], opt: ProfileOptions): Profile
       "Für diese Übung ist keine Geschwindigkeit bei 1RM hinterlegt, daher gibt es keine 1RM-Schätzung. " +
         "Du kannst einen eigenen Referenzwert eintragen.",
     );
-  if (metric === "pv" && inc.some((s) => !isNum(s.best.pv)))
+  const metricName = { mv: "Mean Velocity", pv: "Peak Velocity", mpv: "Mean Propulsive Velocity" }[metric];
+  if (metric !== "mv" && inc.some((s) => !isNum(metric === "pv" ? s.best.pv : s.best.mpv)))
     warn(
-      "Für diese Übung ist Peak Velocity eingestellt, im Export fehlt sie aber bei manchen Wiederholungen. " +
+      `Für diese Übung ist ${metricName} eingestellt, in den Daten fehlt sie aber bei manchen Wiederholungen. ` +
         "Dort wurde die Mean Velocity verwendet; das Profil mischt damit zwei Metriken.",
     );
   if (nLoads === 3)

@@ -220,6 +220,7 @@ export function DataView({ app }: { app: AppState }) {
                         <select value={st.metric} onChange={(e) => setOverride(ex, { metric: e.target.value as VelocityMetric })}>
                           <option value="mv">Mean Velocity</option>
                           <option value="pv">Peak Velocity</option>
+                          <option value="mpv">Mean Propulsive Velocity</option>
                         </select>
                       </td>
                       <td className="n">

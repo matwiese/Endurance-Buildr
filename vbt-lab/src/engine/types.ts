@@ -11,6 +11,12 @@ export interface Rep {
   pp: number | null;
   /** Weg (Lift Distance) [cm] */
   rom: number | null;
+  /** Mean Propulsive Velocity [m/s], falls vorhanden (GymAware-API) */
+  mpv?: number | null;
+  /** Mean Force [N], falls vorhanden (GymAware-API) */
+  mf?: number | null;
+  /** Peak Force [N], falls vorhanden (GymAware-API) */
+  pf?: number | null;
 }
 
 export type DataSource = "csv" | "api" | "demo";
@@ -59,4 +65,5 @@ export interface Flag {
   text: string;
 }
 
-export type VelocityMetric = "mv" | "pv";
+/** mv = Mean Velocity, pv = Peak Velocity, mpv = Mean Propulsive Velocity */
+export type VelocityMetric = "mv" | "pv" | "mpv";

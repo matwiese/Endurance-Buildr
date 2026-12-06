@@ -108,6 +108,18 @@ export const EXERCISES: ExerciseDef[] = [
   },
   // --- Gewichtheben (vor Kniebeuge, wegen "Squat Clean" etc.)
   {
+    key: "clean_pull",
+    label: "Clean Pull",
+    group: "Gewichtheben",
+    patterns: [/clean\s*pull/i, /snatch\s*pull/i, /zug\s*(zum|für)\s*umsetzen/i],
+    metric: "pv",
+    mvt: null,
+    mvtNote:
+      "Zugvariante der Gewichtheberübungen: Peak Velocity und Leistung, keine 1RM-Schätzung über das Profil " +
+      "(Clean Pulls werden oft über 100 % des Power-Clean-1RM trainiert).",
+    bodyMassFactor: 0.9,
+  },
+  {
     key: "power_snatch",
     label: "Power Snatch",
     group: "Gewichtheben",
@@ -161,6 +173,16 @@ export const EXERCISES: ExerciseDef[] = [
     metric: "mv",
     mvt: 0.3,
     mvtNote: "Richtwert. Einbeinige Varianten sind wenig untersucht. Möglichst individuell bestimmen.",
+    bodyMassFactor: 0.85,
+  },
+  {
+    key: "belt_squat",
+    label: "Belt Squat",
+    group: "Kniebeuge",
+    patterns: [/belt\s*squat/i, /gürtel|guertel/i],
+    metric: "mv",
+    mvt: 0.3,
+    mvtNote: "Richtwert analog zur Kniebeuge; zum Belt Squat gibt es kaum Studien. Möglichst individuell bestimmen.",
     bodyMassFactor: 0.85,
   },
   {

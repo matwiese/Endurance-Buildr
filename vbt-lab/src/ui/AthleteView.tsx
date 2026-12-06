@@ -33,7 +33,7 @@ export function AthleteView({ app, sel, setSel }: { app: AppState; sel: Required
   const table = loadTable(prof, state.roundStep);
   const setMvt = (v: number | null) =>
     update((s) => ({ overrides: { ...s.overrides, [exercise]: { ...s.overrides[exercise], mvt: v } } }));
-  const vLabel = settings.metric === "pv" ? "Peak Velocity" : "Mean Velocity";
+  const vLabel = { mv: "Mean Velocity", pv: "Peak Velocity", mpv: "Mean Propulsive Velocity" }[settings.metric];
 
   return (
     <div className="ath">

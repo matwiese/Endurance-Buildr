@@ -68,6 +68,15 @@ describe("Profil (Methodik wie VBT-Profil)", () => {
     expect(loadTable(p).map((r) => r.load)).toEqual([36, 45, 54, 63, 72, 81, 90]);
   });
 
+  it("wählt die Metrik MPV und fällt ohne MPV auf MV zurück", () => {
+    const s = set("1", 40, [1.0]);
+    s.reps[0].mpv = 1.1;
+    const [p] = processSets([s, set("2", 60, [0.7])], 85, () => "mpv");
+    expect(p.best.v).toBe(1.1);
+    const [, q] = processSets([s, set("2", 60, [0.7])], 85, () => "mpv");
+    expect(q.best.v).toBe(0.7);
+  });
+
   it("wertet die schnellste Rep mit ausreichendem Weg", () => {
     const s = set("1", 40, [1.0, 1.1]);
     s.reps[1].rom = 25; // deutlich zu kurz
@@ -116,6 +125,10 @@ describe("Übungskatalog", () => {
     ["Close Grip Bench Press", "bench_press_close"],
     ["Incline Bench Press", "bench_press_incline"],
     ["Back Squat", "back_squat"],
+    ["Squat", "back_squat"],
+    ["Belt Squat", "belt_squat"],
+    ["Clean Pull", "clean_pull"],
+    ["Bench Press (Wide Grip)", "bench_press"],
     ["Bulgarian Split Squat", "split_squat"],
     ["Power Clean", "power_clean"],
     ["Hang Power Snatch", "power_snatch"],
@@ -195,8 +208,9 @@ describe("GymAware-API-Zuordnung", async () => {
     activityName: "Leistungstest Squat",
     deleted: false,
     reps: [
-      { meanVelocity: 0.62, peakVelocity: 1.5, meanPower: 500, peakPower: 1600, dip: 0.549, height: 0.105 },
-      { meanVelocity: 0.6, peakVelocity: 1.45, meanPower: 480, peakPower: 1550, dip: 0.55, height: 0.1 },
+      // Feldnamen wie von der echten API geliefert (Dez. 2026)
+      { REPNUM: 1, REPID: 11, "Mean Velocity (m/s)": 0.62, "Peak Velocity (m/s)": 1.5, "Mean Power (W)": 500, "Peak Power (W)": 1600, "Lift Distance (m)": 0.549, "Mean Propulsive Velocity (m/s)": 0.66, "Mean Force (N)": 1450, "Peak Force (N)": 2100, "Dip (m)": 0.55 },
+      { REPNUM: 2, REPID: 12, "Mean Velocity (m/s)": "0.6", "Peak Velocity (m/s)": 1.45, "Mean Power (W)": 480, "Peak Power (W)": 1550, "Lift Distance (m)": 0.55 },
     ],
     ...extra,
   });
@@ -212,7 +226,8 @@ describe("GymAware-API-Zuordnung", async () => {
     expect(s.bw).toBe(64.5);
     expect(s.date).toBe(localDateTime(1795439978).date);
     expect(s.reps.map((r) => r.rep)).toEqual([1, 2]);
-    expect(s.reps[0]).toMatchObject({ mv: 0.62, pv: 1.5, mp: 500, pp: 1600, rom: 54.9 });
+    expect(s.reps[0]).toMatchObject({ mv: 0.62, pv: 1.5, mp: 500, pp: 1600, rom: 54.9, mpv: 0.66, mf: 1450, pf: 2100 });
+    expect(s.reps[1].mv).toBe(0.6); // Wert als Text
     expect(s.source).toBe("api");
   });
 
