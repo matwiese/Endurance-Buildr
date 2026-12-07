@@ -199,3 +199,8 @@ code{font-size:13px;background:var(--chalk);padding:1px 5px;border-radius:4px}
 .picker-sum{font-size:14px;margin:6px 0}
 .picker-save{display:flex;flex-wrap:wrap;gap:8px}
 .picker .seg{align-self:flex-start}
+
+.viewfilter{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;font-size:13px;color:var(--muted);padding-bottom:10px}
+.viewfilter label{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+.viewfilter input{accent-color:var(--blue);width:15px;height:15px}
+.viewfilter select{font:inherit;font-size:13px;border:1px solid var(--rule);border-radius:6px;padding:3px 6px;background:var(--paper);color:var(--ink)}

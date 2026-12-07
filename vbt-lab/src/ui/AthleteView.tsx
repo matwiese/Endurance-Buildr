@@ -6,7 +6,7 @@ import { datesFor, exercisesFor, setsFor, type AppState, type Slot } from "./sto
 import { C } from "./theme";
 
 export function AthleteView({ app, sel, setSel }: { app: AppState; sel: Required<Slot>; setSel: (s: Partial<Slot>) => void }) {
-  const { processed, athletes, state, update, settingsFor, toggleExcluded } = app;
+  const { processed, athletes, state, update, settingsFor, toggleExcluded, sessionInfo } = app;
   const { athlete, exercise, date } = sel;
   const settings = settingsFor(exercise);
   const exercises = exercisesFor(processed, athlete);
@@ -69,6 +69,7 @@ export function AthleteView({ app, sel, setSel }: { app: AppState; sel: Required
                 {dates.map((d) => (
                   <option key={d} value={d}>
                     {fmtDate(d)}
+                    {sessionInfo(athlete, exercise, d)?.kind === "training" ? " (Training)" : ""}
                   </option>
                 ))}
               </select>
@@ -83,6 +84,14 @@ export function AthleteView({ app, sel, setSel }: { app: AppState; sel: Required
           </div>
         </header>
 
+        {sessionInfo(athlete, exercise, date)?.kind === "training" && (
+          <div className="banner" role="note">
+            <span>
+              Dieser Termin sieht nach Training aus, nicht nach einem Profiltest ({sessionInfo(athlete, exercise, date)!.reason}). Die
+              Kennwerte sind entsprechend vorsichtig zu lesen.
+            </span>
+          </div>
+        )}
         <div className="kpis">
           <Kpi
             label="Geschätztes 1RM"

@@ -19,7 +19,9 @@ export default function App() {
   const [tab, setTab] = useState<Tab | null>(null);
   const [want, setWant] = useState<Partial<Slot>>({});
   const sel = resolveSlot(app.processed, app.athletes, want);
-  const hasData = app.processed.length > 0;
+  const hasData = app.processedAll.length > 0;
+  const visible = app.processed.length > 0;
+  const { state, update } = app;
   // Startansicht einmalig festlegen: ohne Daten "Daten", sonst "Athlet:in".
   // Danach bleibt die gewählte Ansicht stehen, auch wenn gerade importiert wird.
   useEffect(() => {
@@ -40,9 +42,32 @@ export default function App() {
       <header className="top">
         <div className="brand">Force-Velocity-Lab</div>
         <div className="source">
-          {hasData ? `Stand ${lastDate ? fmtDate(lastDate) : "–"}, ${app.athletes.length} Athlet:innen, ${app.state.sets.length} Sätze` : "Noch keine Daten"}
+          {hasData
+            ? `Stand ${lastDate ? fmtDate(lastDate) : "–"}, ${app.athletes.length} Athlet:innen, ${app.processed.length} von ${app.state.sets.length} Sätzen sichtbar`
+            : "Noch keine Daten"}
           {app.saveError && <span className="save-err"> · {app.saveError}</span>}
         </div>
+        {hasData && (
+          <div className="viewfilter">
+            <label>
+              <input type="checkbox" checked={state.testsOnly} onChange={(e) => update({ testsOnly: e.target.checked })} />
+              nur Profiltests
+            </label>
+            {state.groups.length > 0 && (
+              <label>
+                Gruppe{" "}
+                <select value={state.viewGroup ?? ""} onChange={(e) => update({ viewGroup: e.target.value || null })}>
+                  <option value="">alle</option>
+                  {state.groups.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </div>
+        )}
         <nav className="tabs" role="tablist" aria-label="Ansicht">
           {TABS.map(([k, l]) => (
             <button
@@ -58,9 +83,33 @@ export default function App() {
           ))}
         </nav>
       </header>
-      {effectiveTab === "athlete" && sel && <AthleteView app={app} sel={sel} setSel={(s) => setWant((w) => ({ exercise: w.exercise, ...s }))} />}
-      {effectiveTab === "compare" && <CompareView app={app} openAthlete={openAthlete} />}
-      {effectiveTab === "team" && <TeamView app={app} openAthlete={openAthlete} />}
+      {effectiveTab !== "data" && !visible && (
+        <div className="page narrow">
+          <section className="panel">
+            <h2>Nichts anzuzeigen</h2>
+            <p>
+              Mit den aktuellen Filtern bleibt kein Termin übrig
+              {state.testsOnly ? ": unter den Daten ist kein Profiltest (mindestens 3 Lasten, kurze Sätze)" : ""}
+              {state.viewGroup ? " oder die gewählte Gruppe hat keine Daten" : ""}.
+            </p>
+            <div className="row-btns">
+              {state.testsOnly && (
+                <button className="btn" onClick={() => update({ testsOnly: false })}>
+                  Auch Training anzeigen
+                </button>
+              )}
+              {state.viewGroup && (
+                <button className="btn" onClick={() => update({ viewGroup: null })}>
+                  Alle Gruppen anzeigen
+                </button>
+              )}
+            </div>
+          </section>
+        </div>
+      )}
+      {visible && effectiveTab === "athlete" && sel && <AthleteView app={app} sel={sel} setSel={(s) => setWant((w) => ({ exercise: w.exercise, ...s }))} />}
+      {visible && effectiveTab === "compare" && <CompareView app={app} openAthlete={openAthlete} />}
+      {visible && effectiveTab === "team" && <TeamView app={app} openAthlete={openAthlete} />}
       {effectiveTab === "data" && <DataView app={app} />}
     </div>
   );

@@ -247,3 +247,27 @@ describe("GymAware-API-Zuordnung", async () => {
     expect(setFingerprint(csv)).toBe(setFingerprint(api));
   });
 });
+
+describe("Profiltest oder Training", async () => {
+  const { classifySessions, sessionKey } = await import("../sessions");
+  const mk = (id: string, load: number, nReps: number, activity?: string): SetRecord => ({
+    ...set(id, load, Array.from({ length: nReps }, () => 1)),
+    activity,
+  });
+  it("erkennt einen Stufentest", () => {
+    const sets = [mk("1", 40, 3), mk("2", 60, 2), mk("3", 80, 2), mk("4", 100, 1)];
+    expect(classifySessions(sets).get(sessionKey(sets[0]))!.kind).toBe("test");
+  });
+  it("5×5 auf einer Last mit zwei Aufwärmsätzen ist Training", () => {
+    const sets = [mk("1", 60, 5), mk("2", 80, 5), ...["3", "4", "5", "6", "7"].map((i) => mk(i, 100, 5))];
+    expect(classifySessions(sets).get(sessionKey(sets[0]))!.kind).toBe("training");
+  });
+  it("Pyramide mit langen Sätzen ist Training", () => {
+    const sets = [mk("1", 60, 8), mk("2", 70, 6), mk("3", 80, 5), mk("4", 90, 5)];
+    expect(classifySessions(sets).get(sessionKey(sets[0]))!.kind).toBe("training");
+  });
+  it("Einheit mit 'Test' im Namen zählt als Test", () => {
+    const sets = [mk("1", 100, 5, "Leistungstest Herbst"), mk("2", 100, 5, "Leistungstest Herbst")];
+    expect(classifySessions(sets).get(sessionKey(sets[0]))!.kind).toBe("test");
+  });
+});

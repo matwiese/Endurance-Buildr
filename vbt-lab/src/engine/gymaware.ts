@@ -122,6 +122,7 @@ export function mapGymAwareSets(records: GaRecord[], athletes: GaAthlete[], acti
     sets.push({
       id: `ga-${id}`,
       athlete: name,
+      athleteId: a ? String(a.athleteReference || a.reference) : String(rec.athleteReference ?? "") || undefined,
       exercise: String(rec.exerciseName ?? "Unbekannte Übung").trim(),
       date,
       time,

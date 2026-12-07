@@ -36,6 +36,8 @@ export interface SetRecord {
   bw: number | null;
   reps: Rep[];
   source: DataSource;
+  /** GymAware-ID der Person (nur bei API-Import) */
+  athleteId?: string;
   /** Name der Einheit in GymAware (activityName), z. B. "Leistungstest" */
   activity?: string;
 }

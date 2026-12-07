@@ -7,7 +7,7 @@ import type { AppState } from "./store";
 type Msg = { ok?: string; error?: string } | null;
 
 export function DataView({ app }: { app: AppState }) {
-  const { state, update, processed, exercises, settingsFor, mergeSets } = app;
+  const { state, update, processedAll: processed, exercises, settingsFor, mergeSets, sessionInfo } = app;
   const [msg, setMsg] = useState<Msg>(null);
   const [over, setOver] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -100,6 +100,7 @@ export function DataView({ app }: { app: AppState }) {
                   <th>Testtermin</th>
                   <th className="n">Athlet:innen</th>
                   <th className="n">Sätze</th>
+                  <th className="n" title="Person × Übung mit Stufentest (mindestens 3 Lasten, kurze Sätze)">Profiltests</th>
                   <th>Quelle</th>
                   <th />
                 </tr>
@@ -112,6 +113,13 @@ export function DataView({ app }: { app: AppState }) {
                       <td>{fmtDate(d)}</td>
                       <td className="n">{new Set(ds.map((s) => s.athlete)).size}</td>
                       <td className="n">{ds.length}</td>
+                      <td className="n">
+                        {
+                          [...new Set(ds.map((s) => `${s.athlete}|${s.exercise}`))].filter(
+                            (k) => sessionInfo(k.split("|")[0], k.split("|")[1], d)?.kind === "test",
+                          ).length
+                        }
+                      </td>
                       <td>{[...new Set(ds.map((s) => ({ csv: "CSV", api: "GymAware Cloud", demo: "Beispieldaten" } as const)[s.source]))].join(", ")}</td>
                       <td className="n">
                         <button className="linkbtn" onClick={() => update((s) => ({ sets: s.sets.filter((x) => x.date !== d) }))}>

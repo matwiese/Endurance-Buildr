@@ -3,8 +3,11 @@ import { get as idbGet, set as idbSet } from "idb-keyval";
 import {
   byGerman,
   exerciseSettings,
+  classifySessions,
   processSets,
+  sessionKey,
   setFingerprint,
+  type SessionInfo,
   type ExerciseOverride,
   type ProcessedSet,
   type SetRecord,
@@ -23,6 +26,8 @@ export interface AthleteGroup {
   id: string;
   name: string;
   members: string[];
+  /** Namen der Mitglieder, damit auch CSV-Sätze (ohne GymAware-ID) zugeordnet werden */
+  names?: string[];
 }
 
 export interface PersistedState {
@@ -42,6 +47,10 @@ export interface PersistedState {
   syncAthletes: string[];
   /** Eigene Gruppen */
   groups: AthleteGroup[];
+  /** Ansicht: nur diese eigene Gruppe zeigen (null = alle) */
+  viewGroup: string | null;
+  /** Ansicht: nur Profiltests zeigen, Training ausblenden */
+  testsOnly: boolean;
 }
 
 const INITIAL: PersistedState = {
@@ -56,6 +65,8 @@ const INITIAL: PersistedState = {
   syncScope: "all",
   syncAthletes: [],
   groups: [],
+  viewGroup: null,
+  testsOnly: true,
 };
 
 declare global {
@@ -132,12 +143,30 @@ export function useAppState() {
 
   const settingsFor = useCallback((exercise: string) => exerciseSettings(exercise, state.overrides), [state.overrides]);
 
-  const processed: ProcessedSet[] = useMemo(
+  /** Alle Sätze bewertet (der typische Weg wird immer aus allen Sätzen bestimmt) */
+  const processedAll: ProcessedSet[] = useMemo(
     () => processSets(state.sets, state.romPct, (ex) => exerciseSettings(ex, state.overrides).metric),
     [state.sets, state.romPct, state.overrides],
   );
+  const sessions = useMemo(() => classifySessions(state.sets), [state.sets]);
+  const sessionInfo = useCallback(
+    (athlete: string, exercise: string, date: string): SessionInfo | undefined => sessions.get(sessionKey({ athlete, exercise, date })),
+    [sessions],
+  );
+  const group = state.groups.find((g) => g.id === state.viewGroup) ?? null;
+  /** Sichtbare Sätze: nach Gruppe und "nur Profiltests" gefiltert */
+  const processed: ProcessedSet[] = useMemo(() => {
+    const ids = group ? new Set(group.members) : null;
+    const names = group ? new Set(group.names ?? []) : null;
+    return processedAll.filter(
+      (s) =>
+        (!group || (s.athleteId ? ids!.has(s.athleteId) : names!.has(s.athlete))) &&
+        (!state.testsOnly || sessions.get(sessionKey(s))?.kind === "test"),
+    );
+  }, [processedAll, group, sessions, state.testsOnly]);
   const athletes = useMemo(() => [...new Set(processed.map((s) => s.athlete))].sort(byGerman), [processed]);
-  const exercises = useMemo(() => [...new Set(processed.map((s) => s.exercise))].sort(byGerman), [processed]);
+  // Übungen aus allen Daten (für die Einstellungen, unabhängig vom Ansichtsfilter)
+  const exercises = useMemo(() => [...new Set(processedAll.map((s) => s.exercise))].sort(byGerman), [processedAll]);
 
   const toggleExcluded = useCallback(
     (id: string) =>
@@ -167,8 +196,13 @@ export function useAppState() {
     [state.sets, update],
   );
 
+  const hiddenCount = processedAll.length - processed.length;
+
   return {
     ready,
+    processedAll,
+    sessionInfo,
+    hiddenCount,
     saveError,
     state,
     update,

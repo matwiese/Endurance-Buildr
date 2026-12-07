@@ -7,3 +7,4 @@ export * from "./process";
 export * from "./profile";
 export * from "./demo";
 export * from "./gymaware";
+export * from "./sessions";

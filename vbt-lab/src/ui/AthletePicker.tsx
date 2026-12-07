@@ -62,7 +62,7 @@ export function AthletePicker({ app }: { app: AppState }) {
   const saveGroup = () => {
     const name = groupName.trim();
     if (!name || !selected.size) return;
-    update((s) => ({ groups: [...s.groups.filter((g) => g.name !== name), { id: `own-${Date.now()}`, name, members: [...selected] }] }));
+    update((s) => ({ groups: [...s.groups.filter((g) => g.name !== name), { id: `own-${Date.now()}`, name, members: [...selected], names: [...selected].map((id) => nameOf.get(id) ?? "").filter(Boolean) }] }));
     setGroupName("");
   };
 
