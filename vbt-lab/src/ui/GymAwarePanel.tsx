@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { fmtDate, mapGymAwareSets, type GaAthlete, type GaRecord } from "../engine";
+import { AthletePicker } from "./AthletePicker";
 import type { AppState } from "./store";
 
 interface Status {
@@ -64,7 +65,12 @@ export function GymAwarePanel({ app }: { app: AppState }) {
     try {
       const f = Math.floor(new Date(`${from}T00:00:00`).getTime() / 1000);
       const t = Math.floor(new Date(`${to}T23:59:59`).getTime() / 1000);
-      const r = await fetch(`./api/gymaware/sync?from=${f}&to=${t}`);
+      const only = state.syncScope === "select" ? state.syncAthletes : null;
+      const r = await fetch("./api/gymaware/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ from: f, to: t, athletes: only }),
+      });
       const body = await r.json();
       if (!r.ok) throw new Error(body.error ?? `Fehler ${r.status}`);
       const records = body.records as GaRecord[];
@@ -79,6 +85,7 @@ export function GymAwarePanel({ app }: { app: AppState }) {
       }
       const details: string[] = [];
       const sk = mapped.skipped;
+      if (body.notSelected) details.push(`${body.notSelected} Sätze anderer Personen nicht übernommen (Auswahl).`);
       if (sk.filtered) details.push(`${sk.filtered} Sätze aus anderen Einheiten (Filter „${state.activityFilter}“).`);
       if (sk.deleted) details.push(`${sk.deleted} in GymAware gelöschte Sätze übersprungen.`);
       if (sk.noLoad) details.push(`${sk.noLoad} Sätze ohne Last oder Zeitpunkt übersprungen.`);
@@ -184,9 +191,18 @@ export function GymAwarePanel({ app }: { app: AppState }) {
               />
             </label>
           </div>
+          <AthletePicker app={app} />
           <div className="row-btns" style={{ marginTop: 12 }}>
-            <button className="btn solid-ink" onClick={runSync} disabled={syncing || !from || !to}>
-              {syncing ? "Abgleich läuft …" : "Jetzt aus GymAware holen"}
+            <button
+              className="btn solid-ink"
+              onClick={runSync}
+              disabled={syncing || !from || !to || (state.syncScope === "select" && !state.syncAthletes.length)}
+            >
+              {syncing
+                ? "Abgleich läuft …"
+                : state.syncScope === "select"
+                  ? `Jetzt aus GymAware holen (${state.syncAthletes.length} ${state.syncAthletes.length === 1 ? "Person" : "Personen"})`
+                  : "Jetzt aus GymAware holen"}
             </button>
           </div>
           {state.lastSync && (

@@ -179,3 +179,23 @@ code{font-size:13px;background:var(--chalk);padding:1px 5px;border-radius:4px}
 .chip:hover{border-color:var(--blue)}
 .btn.solid-ink{background:var(--ink);color:var(--paper)}
 .field input[type=date],.field input[type=text]{min-width:150px}
+
+.picker{margin-top:14px;padding-top:12px;border-top:1px solid var(--rule)}
+.picker-body{margin-top:10px}
+.picker-groups{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:10px}
+.chip.on{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.chip.on .muted{color:var(--rule)}
+.chip.own{display:inline-flex;padding:0;overflow:hidden}
+.chip.own button{font:inherit;font-size:13px;border:0;background:none;color:inherit;cursor:pointer}
+.chip-main{padding:3px 6px 3px 10px}
+.chip-x{padding:3px 9px 3px 4px;color:var(--muted)!important}
+.chip-x:hover{color:var(--red)!important}
+.picker-search{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.picker-search input,.picker-save input{font:inherit;font-size:15px;border:1px solid var(--rule);border-radius:6px;padding:6px 9px;min-width:240px;color:var(--ink);background:var(--paper)}
+.picker-list{list-style:none;margin:8px 0;padding:6px 10px;max-height:260px;overflow:auto;border:1px solid var(--rule);border-radius:6px;columns:2 220px;column-gap:20px}
+.picker-list li{break-inside:avoid;padding:2px 0;font-size:14px}
+.picker-list label{display:flex;align-items:center;gap:8px;cursor:pointer}
+.picker-list input{width:16px;height:16px;accent-color:var(--blue)}
+.picker-sum{font-size:14px;margin:6px 0}
+.picker-save{display:flex;flex-wrap:wrap;gap:8px}
+.picker .seg{align-self:flex-start}

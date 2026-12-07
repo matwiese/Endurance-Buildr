@@ -18,6 +18,13 @@ export interface Slot {
   date?: string;
 }
 
+/** Gruppe von Athlet:innen (GymAware-IDs) */
+export interface AthleteGroup {
+  id: string;
+  name: string;
+  members: string[];
+}
+
 export interface PersistedState {
   sets: SetRecord[];
   excluded: Record<string, boolean>;
@@ -29,6 +36,12 @@ export interface PersistedState {
   lastSync: number | null;
   /** GymAware-Abgleich: nur Einheiten, deren Name diesen Text enthält */
   activityFilter: string;
+  /** GymAware-Abgleich: alle Personen oder nur eine Auswahl */
+  syncScope: "all" | "select";
+  /** GymAware-IDs der ausgewählten Personen */
+  syncAthletes: string[];
+  /** Eigene Gruppen */
+  groups: AthleteGroup[];
 }
 
 const INITIAL: PersistedState = {
@@ -40,6 +53,9 @@ const INITIAL: PersistedState = {
   compare: null,
   lastSync: null,
   activityFilter: "",
+  syncScope: "all",
+  syncAthletes: [],
+  groups: [],
 };
 
 declare global {

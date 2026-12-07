@@ -133,6 +133,10 @@ async function probe() {
   };
 
   const ath = push(await attempt("/athletes", {}));
+  for (const path of ["/squads", "/squad"]) {
+    const g = push(await attempt(path, {}));
+    if (g.ok) break;
+  }
   const someAthlete = ath.rows?.find((a) => !a.deleted) ?? ath.rows?.[0];
   const athRef = someAthlete?.athleteReference ?? someAthlete?.reference;
 
@@ -175,20 +179,85 @@ async function probe() {
   return probes;
 }
 
-/**
- * Holt alle Sätze mit Wiederholungen im Zeitraum [from, to] (Unix-Sekunden).
- * GymAware lehnt zu lange Zeiträume ab; daher Fenster von 14 Tagen, bei Fehler 400 halbiert.
- */
-async function syncRange(from, to) {
-  const athletesRes = await gaGet("/athletes");
-  if (!athletesRes.res.ok) throw new Error(`GymAware /athletes: Fehler ${athletesRes.res.status}`);
-  const athletes = parseJsonStream(athletesRes.text).map((a) => ({
+/** Athlet:innen aus GymAware, mit einheitlicher ID (athleteReference, sonst reference). */
+async function loadAthletes() {
+  const r = await gaGet("/athletes");
+  if (!r.res.ok) throw new Error(`GymAware /athletes: Fehler ${r.res.status}`);
+  return parseJsonStream(r.text).map((a) => ({
+    id: String(a.athleteReference || a.reference),
     reference: a.reference,
     athleteReference: a.athleteReference,
     firstName: a.firstName,
     lastName: a.lastName,
     deleted: a.deleted,
   }));
+}
+
+/** Ordnet jede bekannte Kennung (reference oder athleteReference) der einheitlichen ID zu. */
+function aliasMap(athletes) {
+  const m = new Map();
+  for (const a of athletes) {
+    m.set(String(a.id), a.id);
+    if (a.reference != null) m.set(String(a.reference), a.id);
+    if (a.athleteReference) m.set(String(a.athleteReference), a.id);
+  }
+  return m;
+}
+
+/**
+ * Gruppen (Squads) aus GymAware. Der genaue Endpunkt und die Feldnamen sind noch nicht mit
+ * echten Daten geprüft; daher werden mehrere Varianten versucht und tolerant gelesen.
+ */
+async function loadGroups(athletes) {
+  const alias = aliasMap(athletes);
+  const tried = [];
+  for (const path of ["/squads", "/squad", "/groups"]) {
+    let r;
+    try {
+      r = await gaGet(path);
+    } catch (e) {
+      tried.push(`${path}: ${e.message}`);
+      continue;
+    }
+    if (!r.res.ok) {
+      tried.push(`${path}: Fehler ${r.res.status}`);
+      continue;
+    }
+    const rows = parseJsonStream(r.text);
+    const groups = rows
+      .filter((g) => g && typeof g === "object" && !g.deleted)
+      .map((g) => {
+        const name = g.name ?? g.squadName ?? g.displayName ?? g.title ?? `Gruppe ${g.reference ?? g.id ?? ""}`;
+        const arr =
+          ["athletes", "athleteReferences", "members", "athleteIds", "athleteRefs"].map((k) => g[k]).find(Array.isArray) ??
+          Object.values(g).find(Array.isArray) ??
+          [];
+        const members = [
+          ...new Set(
+            arr
+              .map((m) => (m && typeof m === "object" ? (m.athleteReference ?? m.reference ?? m.id) : m))
+              .filter((x) => x != null)
+              .map((x) => alias.get(String(x)))
+              .filter(Boolean),
+          ),
+        ];
+        return { id: String(g.reference ?? g.squadReference ?? g.id ?? name), name: String(name).trim(), members };
+      });
+    const fields = [...new Set(rows.slice(0, 20).flatMap((g) => Object.keys(g ?? {})))];
+    return { endpoint: path, groups, fields, tried };
+  }
+  return { endpoint: null, groups: [], fields: [], tried };
+}
+
+/**
+ * Holt alle Sätze mit Wiederholungen im Zeitraum [from, to] (Unix-Sekunden).
+ * GymAware lehnt zu lange Zeiträume ab; daher Fenster von 14 Tagen, bei Fehler 400 halbiert.
+ */
+async function syncRange(from, to, onlyAthletes = null) {
+  const athletes = await loadAthletes();
+  const alias = aliasMap(athletes);
+  const wanted = onlyAthletes?.length ? new Set(onlyAthletes.map((x) => alias.get(String(x)) ?? String(x))) : null;
+  let notSelected = 0;
 
   const byRef = new Map();
   const windows = [];
@@ -210,9 +279,18 @@ async function syncRange(from, to) {
     }
     const rows = parseJsonStream(text);
     windows.push({ start: a, end: b, count: rows.length });
-    for (const r of rows) if (r && r.reference != null) byRef.set(String(r.reference), r);
+    for (const r of rows) {
+      if (!r || r.reference == null) continue;
+      if (wanted && !wanted.has(alias.get(String(r.athleteReference)) ?? String(r.athleteReference))) {
+        notSelected++;
+        continue;
+      }
+      byRef.set(String(r.reference), r);
+    }
   }
-  return { athletes, records: [...byRef.values()], windows, errors };
+  // Nur die Personen zurückgeben, die im Ergebnis vorkommen bzw. ausgewählt sind
+  const used = new Set([...byRef.values()].map((r) => alias.get(String(r.athleteReference)) ?? String(r.athleteReference)));
+  return { athletes: athletes.filter((a) => used.has(a.id)), records: [...byRef.values()], windows, errors, notSelected };
 }
 
 const MIME = {
@@ -231,6 +309,17 @@ const SECURITY_HEADERS = {
   "Referrer-Policy": "no-referrer",
   "X-Frame-Options": "DENY",
 };
+
+async function readJson(req, limit = 1_000_000) {
+  let size = 0;
+  const chunks = [];
+  for await (const c of req) {
+    size += c.length;
+    if (size > limit) throw new Error("Anfrage zu groß");
+    chunks.push(c);
+  }
+  return chunks.length ? JSON.parse(Buffer.concat(chunks).toString("utf8")) : {};
+}
 
 function send(res, code, body, type = "application/json; charset=utf-8") {
   res.writeHead(code, { "Content-Type": type, "Cache-Control": "no-store", ...SECURITY_HEADERS });
@@ -279,13 +368,23 @@ const server = createServer(async (req, res) => {
       if (!gaConfigured()) return send(res, 400, { probes: [], error: "Keine Zugangsdaten hinterlegt." });
       return send(res, 200, { probes: await probe() });
     }
+    if (pathname.startsWith("/api/gymaware/") && pathname !== "/api/gymaware/status" && !gaConfigured())
+      return send(res, 400, { error: "Keine Zugangsdaten hinterlegt." });
+    if (pathname === "/api/gymaware/athletes") {
+      const list = (await loadAthletes())
+        .filter((a) => !a.deleted)
+        .map((a) => ({ id: a.id, firstName: a.firstName ?? "", lastName: a.lastName ?? "" }));
+      return send(res, 200, { athletes: list });
+    }
+    if (pathname === "/api/gymaware/groups") return send(res, 200, await loadGroups(await loadAthletes()));
     if (pathname === "/api/gymaware/sync") {
-      if (!gaConfigured()) return send(res, 400, { error: "Keine Zugangsdaten hinterlegt." });
-      const q = new URL(req.url, "http://x").searchParams;
-      const to = Math.floor(Number(q.get("to")) || Date.now() / 1000);
-      const from = Math.floor(Number(q.get("from")) || to - 90 * 24 * 3600);
+      // POST {from, to, athletes?: string[]} – GET mit ?from=&to= bleibt für einfache Aufrufe erlaubt
+      const body = req.method === "POST" ? await readJson(req) : Object.fromEntries(new URL(req.url, "http://x").searchParams);
+      const to = Math.floor(Number(body.to) || Date.now() / 1000);
+      const from = Math.floor(Number(body.from) || to - 90 * 24 * 3600);
       if (!(from < to) || to - from > 5 * 366 * 24 * 3600) return send(res, 400, { error: "Ungültiger Zeitraum (höchstens 5 Jahre)." });
-      return send(res, 200, await syncRange(from, to));
+      const only = Array.isArray(body.athletes) ? body.athletes.map(String) : null;
+      return send(res, 200, await syncRange(from, to, only));
     }
     if (pathname.startsWith("/api/")) return send(res, 404, { error: "Unbekannter Endpunkt" });
     if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, "Methode nicht erlaubt", "text/plain");
