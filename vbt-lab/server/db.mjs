@@ -12,7 +12,7 @@ import { DatabaseSync } from "node:sqlite";
 
 /** Einstellungen, die alle Coaches teilen. Maps können eintragsweise geändert werden. */
 export const SHARED_MAPS = ["excluded", "overrides", "athleteMvt"];
-export const SHARED_VALUES = ["romPct", "roundStep", "protocol", "groups", "lastSync", "activityFilter"];
+export const SHARED_VALUES = ["romPct", "roundStep", "protocol", "groups", "lastSync", "activityFilter", "fitModel"];
 
 export function openDb(path) {
   mkdirSync(dirname(path), { recursive: true });

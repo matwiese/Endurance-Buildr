@@ -42,6 +42,7 @@ export function CompareView({ app, openAthlete }: { app: AppState; openAthlete: 
       mvt: st.mvt,
       metric: st.metric,
       excluded: state.excluded,
+      model: state.fitModel,
     });
     const color = SERIES[i % SERIES.length];
     return { key: `s${i}`, prof, vColor: color, pColor: color, name: slot.athlete, slot, color };

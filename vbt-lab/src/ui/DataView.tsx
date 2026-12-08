@@ -223,7 +223,18 @@ export function DataView({ app }: { app: AppState }) {
               ))}
             </select>
           </label>
+          <label className="field">
+            <span>Profilgerade</span>
+            <select value={state.fitModel} onChange={(e) => update({ fitModel: e.target.value as "ols" | "robust" })}>
+              <option value="ols">normal (kleinste Quadrate)</option>
+              <option value="robust">robust (Ausreißer zählen weniger)</option>
+            </select>
+          </label>
         </div>
+        <p className="hint">
+          Die robuste Gerade (Huber-Regression) gewichtet Sätze herunter, die deutlich neben den anderen liegen, z. B. einen
+          verpatzten Versuch. Sie braucht mindestens vier Lasten. Bei sauberen Profilen ändert sie das 1RM kaum.
+        </p>
         <p className="hint">
           Aktuell{" "}
           {dropped === 0

@@ -43,7 +43,7 @@ const ROM: Record<string, number> = {
   "Power Clean": 1.05,
 };
 
-/** Erzeugt zwei fiktive Testtermine (Profil-Stufentests) für vier Personen. */
+/** Erzeugt fiktive Testtermine und einen Trainingstag für vier Personen. */
 export function demoSets(): SetRecord[] {
   const rand = rng(20260911);
   const noise = (sd: number) => (rand() + rand() + rand() - 1.5) * sd * 1.2;
@@ -95,5 +95,68 @@ export function demoSets(): SetRecord[] {
       }
     }
   }
+  sets.push(...protocolDemo(id));
   return sets;
+}
+
+/**
+ * Dritter Termin nach dem Stufentest-Protokoll (ab 20 kg, 3 Wdh. bis die erste Wiederholung
+ * unter 0,6 m/s fällt, danach Einzelwiederholungen bis zum Maximum) und ein Trainingstag mit
+ * Aufwärmsätzen, bei dem die Tagesform je Person etwas anders ist.
+ */
+function protocolDemo(startId: number): SetRecord[] {
+  const rand = rng(20261204);
+  const noise = (sd: number) => (rand() + rand() + rand() - 1.5) * sd * 1.2;
+  const out: SetRecord[] = [];
+  let id = startId;
+  const form = [1.03, 0.95, 1.0, 1.06];
+  const make = (a: DemoAthlete, ex: string, date: string, minute: number, load: number, nReps: number, rmToday: number) => {
+    const shape = SHAPE[ex];
+    const vTrue = shape.v0 + ((shape.mvt - shape.v0) / rmToday) * load;
+    const reps = Array.from({ length: nReps }, (_, i) => {
+      const mv = Math.max(0.1, vTrue + noise(0.03) - i * 0.015);
+      return {
+        rep: i + 1,
+        mv: Math.round(mv * 100) / 100,
+        pv: Math.round((mv * 1.45 + noise(0.03)) * 100) / 100,
+        mp: Math.round(load * 9.81 * mv * 100) / 100,
+        pp: Math.round(load * 9.81 * mv * 1.45 * 1.6 * 100) / 100,
+        rom: Math.round(ROM[ex] * (1 + noise(0.02)) * 1000) / 10,
+      };
+    });
+    out.push({
+      id: String(id++),
+      athlete: a.name,
+      exercise: ex,
+      date,
+      time: `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`,
+      load,
+      bw: a.bw,
+      reps,
+      source: "demo",
+    });
+  };
+  ATHLETES.forEach((a, ai) => {
+    let minute = 7 * 60;
+    for (const ex of ["Back Squat", "Bench Press"]) {
+      const rm = a.rm[ex] * 1.06;
+      const shape = SHAPE[ex];
+      const v = (L: number) => shape.v0 + ((shape.mvt - shape.v0) / rm) * L;
+      const step = rm > 100 ? 20 : 10;
+      let load = 20;
+      let singles = false;
+      // Stufentest: solange die erwartete Geschwindigkeit über der Geschwindigkeit bei 1RM liegt
+      while (v(load) > shape.mvt + 0.02) {
+        make(a, ex, "2026-12-04", (minute += 3), load, singles ? 1 : 3, rm);
+        if (v(load) < 0.6 || v(load + step) <= shape.mvt + 0.02) singles = true;
+        load += singles ? (rm > 100 ? 5 : 2.5) : step;
+      }
+      // Trainingstag: Aufwärmen (50 % × 5, 60 % × 3, 70 % × 2), dann 3 × 5 mit 75 %
+      for (const [pct, n] of [[50, 5], [60, 3], [70, 2], [75, 5], [75, 5], [75, 5]]) {
+        const L = Math.round((rm * pct) / 100 / 2.5) * 2.5;
+        make(a, ex, "2026-12-07", (minute += 3), L, n, rm * form[ai]);
+      }
+    }
+  });
+  return out;
 }

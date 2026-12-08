@@ -149,3 +149,69 @@ export function ticks(from: number, to: number, step: number): number[] {
   for (let i = 0; from + i * step <= to + 1e-9; i++) out.push(Math.round((from + i * step) * 1e3) / 1e3);
   return out;
 }
+
+export interface RobustFit extends LinFit {
+  /** Gewicht je Punkt (1 = voll gewertet, kleiner = heruntergewichtet) */
+  weights: number[];
+}
+
+/**
+ * Robuste Gerade (Huber-Regression, iterativ neu gewichtete kleinste Quadrate).
+ * Punkte, die weit neben der Geraden liegen, zählen weniger. Die Streuung wird über den MAD
+ * geschätzt, mindestens aber mit `minScale` (typisches Messrauschen), damit bei fast perfekten
+ * Profilen nicht schon kleinste Abweichungen heruntergewichtet werden.
+ */
+export function huberFit(x: number[], y: number[], k = 1.345, minScale = 0.03): RobustFit | null {
+  const ols = linFit(x, y);
+  if (!ols) return null;
+  const n = x.length;
+  let a = ols.a;
+  let b = ols.b;
+  let w = x.map(() => 1);
+  for (let it = 0; it < 50; it++) {
+    const r = x.map((xi, i) => y[i] - a - b * xi);
+    const mad = median(r.map((ri) => Math.abs(ri - (median(r) ?? 0))))!;
+    const scale = Math.max(mad / 0.6745, minScale);
+    w = r.map((ri) => (Math.abs(ri / scale) <= k ? 1 : k / Math.abs(ri / scale)));
+    const sw = w.reduce((s, wi) => s + wi, 0);
+    const xm = w.reduce((s, wi, i) => s + wi * x[i], 0) / sw;
+    const ym = w.reduce((s, wi, i) => s + wi * y[i], 0) / sw;
+    let sxx = 0;
+    let sxy = 0;
+    for (let i = 0; i < n; i++) {
+      sxx += w[i] * (x[i] - xm) ** 2;
+      sxy += w[i] * (x[i] - xm) * (y[i] - ym);
+    }
+    if (sxx === 0) break;
+    const nb = sxy / sxx;
+    const na = ym - nb * xm;
+    const done = Math.abs(nb - b) < 1e-9 && Math.abs(na - a) < 1e-9;
+    a = na;
+    b = nb;
+    if (done) break;
+  }
+  const sw = w.reduce((s, wi) => s + wi, 0);
+  const xm = w.reduce((s, wi, i) => s + wi * x[i], 0) / sw;
+  const ym = mean(y);
+  let sxx = 0;
+  let sse = 0;
+  let wsse = 0;
+  let sst = 0;
+  for (let i = 0; i < n; i++) {
+    sxx += w[i] * (x[i] - xm) ** 2;
+    const r = y[i] - a - b * x[i];
+    sse += r * r;
+    wsse += w[i] * r * r;
+    sst += (y[i] - ym) ** 2;
+  }
+  return {
+    a,
+    b,
+    r2: sst === 0 ? null : Math.max(0, 1 - sse / sst),
+    n,
+    xMean: xm,
+    sxx,
+    s: n > 2 ? Math.sqrt(wsse / (sw - 2 > 0 ? sw - 2 : n - 2)) : null,
+    weights: w,
+  };
+}

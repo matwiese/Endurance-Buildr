@@ -29,6 +29,7 @@ const base = (): Shared =>
     groups: [],
     lastSync: null,
     activityFilter: "",
+    fitModel: "ols",
   });
 
 describe("individuelle Geschwindigkeit bei 1RM", () => {

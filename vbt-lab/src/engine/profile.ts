@@ -1,5 +1,6 @@
 import { fmt } from "./format";
 import {
+  huberFit,
   inverseEstimate,
   isNum,
   linFit,
@@ -23,6 +24,9 @@ export interface Profile {
   inc: ProcessedSet[];
   exc: ProcessedSet[];
   lin: LinFit | null;
+  model: FitModel;
+  /** Nur beim robusten Modell: Gewicht je gewertetem Satz (Reihenfolge wie `inc`) */
+  weights: number[] | null;
   /** Gerade fällt mit steigender Last */
   valid: boolean;
   mvt: number | null;
@@ -38,10 +42,15 @@ export interface Profile {
   flags: Flag[];
 }
 
+/** Auswertungsmodell der Last-Geschwindigkeits-Geraden */
+export type FitModel = "ols" | "robust";
+
 export interface ProfileOptions {
   mvt: number | null;
   metric: VelocityMetric;
   excluded: Record<string, boolean>;
+  /** "ols" (Standard, wie bisher) oder "robust" (Huber: Ausreißer zählen weniger) */
+  model?: FitModel;
 }
 
 /** Werte e1RM nur aus, wenn es positiv und nicht absurd extrapoliert ist. */
@@ -57,13 +66,16 @@ export const lowR2 = (r2: number | null | undefined) => isNum(r2) && Math.round(
  */
 export function buildProfile(sets: ProcessedSet[], opt: ProfileOptions): Profile {
   const { mvt, metric, excluded } = opt;
+  const model: FitModel = opt.model ?? "ols";
   const all = [...sets].sort((a, b) => a.load - b.load || a.time.localeCompare(b.time));
   const inc = all.filter((s) => !excluded[s.id]);
   const exc = all.filter((s) => excluded[s.id]);
   const loads = inc.map((s) => s.load);
   const vels = inc.map((s) => s.best.v);
 
-  const lin = linFit(loads, vels);
+  const robust = model === "robust" && new Set(loads).size >= 4 ? huberFit(loads, vels) : null;
+  const lin: LinFit | null = robust ?? linFit(loads, vels);
+  const weights = robust ? robust.weights : null;
   const valid = !!lin && lin.b < 0;
   const e1rm = valid && mvt != null ? inverseEstimate(lin!, mvt) : null;
   const minL = loads.length ? Math.min(...loads) : null;
@@ -151,11 +163,21 @@ export function buildProfile(sets: ProcessedSet[], opt: ProfileOptions): Profile
         `${fmt(s.load, 0)} kg: Wiederholung ${s.fastest.rep} (${fmt(s.fastest.v, 2)} m/s) nicht gewertet, ` +
           `weil der Weg nur ${fmt(s.fastest.rom)} cm statt typisch ${fmt(s.typicalRom)} cm betrug.`,
       );
+  if (model === "robust" && !robust && nLoads >= 2)
+    info("Robuste Auswertung braucht mindestens vier Lasten; hier wurde die normale Gerade verwendet.");
+  if (weights)
+    inc.forEach((s, i) => {
+      if (weights[i] < 0.6)
+        info(
+          `Robuste Auswertung: Der Satz mit ${fmt(s.load, 1)} kg (${fmt(s.best.v, 2)} m/s) liegt weit neben der Geraden ` +
+            `und zählt nur zu ${Math.round(weights[i] * 100)} %.`,
+        );
+    });
   if (exc.length)
     info(`${exc.length === 1 ? "Ein Satz ist" : `${exc.length} Sätze sind`} von dir aus der Auswertung genommen.`);
   if (!bw) info("Im Export steht kein Körpergewicht, daher fehlen die relativen Werte.");
 
-  return { all, inc, exc, lin, valid, mvt, metric, e1rm, minL, maxL, bw, quad, pmax, nLoads, flags };
+  return { all, inc, exc, lin, model, weights, valid, mvt, metric, e1rm, minL, maxL, bw, quad, pmax, nLoads, flags };
 }
 
 /** Erwartete Geschwindigkeit bei einer Last laut Profil. */

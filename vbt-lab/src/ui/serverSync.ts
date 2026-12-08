@@ -10,7 +10,7 @@ import type { SetRecord } from "../engine";
 /** Gemeinsame Einstellungen, die eintragsweise geändert werden (wie in server/db.mjs). */
 export const SHARED_MAPS = ["excluded", "overrides", "athleteMvt"] as const;
 /** Gemeinsame Einstellungen, die als Ganzes ersetzt werden. */
-export const SHARED_VALUES = ["romPct", "roundStep", "protocol", "groups", "lastSync", "activityFilter"] as const;
+export const SHARED_VALUES = ["romPct", "roundStep", "protocol", "groups", "lastSync", "activityFilter", "fitModel"] as const;
 
 type MapKey = (typeof SHARED_MAPS)[number];
 type ValueKey = (typeof SHARED_VALUES)[number];

@@ -1,7 +1,10 @@
 import { useMemo } from "react";
 import {
   buildProfile,
+  dailyEstimate,
+  e1rmChange,
   e1rmValue,
+  estimateAccuracy,
   fmt,
   fmtDate,
   heaviestLift,
@@ -28,14 +31,28 @@ export function AthleteView({ app, sel, setSel }: { app: AppState; sel: Required
       mvt: settings.mvt,
       metric: settings.metric,
       excluded: state.excluded,
+      model: state.fitModel,
     });
 
-  const prof = useMemo(() => profileOn(date), [processed, athlete, exercise, date, settings.mvt, settings.metric, state.excluded]); // eslint-disable-line react-hooks/exhaustive-deps
+  const prof = useMemo(() => profileOn(date), [processed, athlete, exercise, date, settings.mvt, settings.metric, state.excluded, state.fitModel]); // eslint-disable-line react-hooks/exhaustive-deps
   const history = useMemo(
     () => dates.map((d) => ({ date: d, p: d === date ? prof : profileOn(d) })),
     [dates.join(), prof], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const earlier = history.filter((h) => h.date < date).slice(0, 2);
+  const kindOf = (d: string) => sessionInfo(athlete, exercise, d)?.kind;
+  // Tagesform: an Trainingstagen das 1RM aus den Sätzen des Tages und der Steigung des letzten Profiltests
+  const baseline = history.find((h) => h.date < date && kindOf(h.date) === "test" && e1rmValue(h.p));
+  const daily =
+    kindOf(date) === "training" && baseline ? dailyEstimate(baseline.p, prof.inc, settings.mvt) : null;
+  // Genauigkeit: Schätzung nur aus den Sätzen vor den Einzelwiederholungen vs. gemessenes Maximum
+  const accuracy =
+    kindOf(date) === "test"
+      ? estimateAccuracy(
+          setsFor(processed, athlete, exercise, date),
+          { mvt: settings.mvt, metric: settings.metric, excluded: state.excluded, model: state.fitModel },
+        )
+      : null;
 
   const { lin, valid, bw, pmax, e1rm } = prof;
   const rm = e1rmValue(prof);
@@ -145,12 +162,54 @@ export function AthleteView({ app, sel, setSel }: { app: AppState; sel: Required
                 {fmt(top.v, 2)} m/s als individuelle Geschwindigkeit übernehmen
               </button>
             )}
+            {accuracy?.predicted != null && (
+              <span className="accuracy">
+                Nur aus den Sätzen vor den Einzelwiederholungen ({accuracy.nLoads} Lasten) geschätzt:{" "}
+                <strong>{fmt(accuracy.predicted)} kg</strong>
+                {accuracy.predictedLo != null ? ` (90 %: ${fmt(accuracy.predictedLo, 0)}–${fmt(accuracy.predictedHi, 0)} kg)` : ""},{" "}
+                {accuracy.errPct! >= 0 ? "+" : "\u2212"}
+                {fmt(Math.abs(accuracy.errPct!))} % zum gemessenen Maximum
+                {accuracy.inInterval === false ? " – außerhalb des Intervalls" : ""}.
+              </span>
+            )}
             {meanMeasured != null && meanMeasured !== settings.mvt && (
               <button type="button" className="linkbtn print-hide" onClick={() => setMvt(meanMeasured)}>
                 Mittel aus {measuredMvts.length} Tests übernehmen ({fmt(meanMeasured, 2)} m/s)
               </button>
             )}
           </p>
+        )}
+        {kindOf(date) === "training" && (
+          <section className="panel daily">
+            <h2>Tagesform</h2>
+            {daily ? (
+              <>
+                <div className="kpis">
+                  <Kpi
+                    label="1RM heute"
+                    value={fmt(daily.e1rm)}
+                    unit=" kg"
+                    sub={daily.lo != null ? `90 %: ${fmt(daily.lo, 0)}–${fmt(daily.hi, 0)} kg` : " "}
+                  />
+                  <Kpi
+                    label={`zum Test vom ${fmtDate(baseline!.date)}`}
+                    value={`${daily.diffPct >= 0 ? "+" : "\u2212"}${fmt(Math.abs(daily.diffPct))}`}
+                    unit=" %"
+                    sub={`Test: ${fmt(daily.base)} kg`}
+                  />
+                </div>
+                <p className="hint">
+                  Aus {daily.n === 1 ? "einem Satz" : `${daily.n} Sätzen`} dieses Tages mit der Steigung des letzten Profiltests
+                  geschätzt. Liegt der Wert außerhalb von etwa ±5 %, lohnt es sich, die Trainingslasten anzupassen.
+                </p>
+              </>
+            ) : (
+              <p className="empty">
+                Für die Tagesform braucht es einen früheren Profiltest dieser Übung mit 1RM-Schätzung
+                {settings.mvt == null ? " und eine Geschwindigkeit bei 1RM" : ""}.
+              </p>
+            )}
+          </section>
         )}
         <div className="kpis">
           <Kpi
@@ -354,14 +413,24 @@ export function AthleteView({ app, sel, setSel }: { app: AppState; sel: Required
               <tbody>
                 {history.map((h, i) => {
                   const r = e1rmValue(h.p);
-                  const prev = history[i + 1] ? e1rmValue(history[i + 1].p) : null;
-                  const d = r && prev ? ((r - prev) / prev) * 100 : null;
+                  const ch = history[i + 1] ? e1rmChange(h.p, history[i + 1].p) : null;
                   return (
                     <tr key={h.date} className={h.date === date ? "current" : undefined}>
                       <td>{fmtDate(h.date)}</td>
                       <td className="n strong">{fmt(r)}</td>
                       <td className="n">{r && h.p.e1rm?.lo != null ? `${fmt(h.p.e1rm.lo, 0)}–${fmt(h.p.e1rm.hi, 0)}` : "–"}</td>
-                      <td className="n">{d == null ? "–" : `${d > 0 ? "+" : ""}${fmt(d)} %`}</td>
+                      <td
+                        className={`n${ch?.clear ? (ch.delta > 0 ? " up" : " down") : ""}`}
+                        title={
+                          ch?.hw != null
+                            ? `${ch.delta > 0 ? "+" : ""}${fmt(ch.delta)} kg; Messunsicherheit ±${fmt(ch.hw)} kg` +
+                              (ch.clear ? " – deutliche Veränderung" : " – innerhalb der Messunsicherheit")
+                            : undefined
+                        }
+                      >
+                        {ch == null ? "–" : `${ch.pct > 0 ? "+" : ""}${fmt(ch.pct)} %`}
+                        {ch?.clear ? " \u2713" : ""}
+                      </td>
                       <td className="n">{h.p.valid ? fmt(h.p.lin!.a, 2) : "–"}</td>
                       <td className="n">{h.p.pmax ? fmt(h.p.pmax.power, 0) : "–"}</td>
                       <td className="n">{h.p.valid && isNum(h.p.lin!.r2) ? fmt(h.p.lin!.r2, 2) : "–"}</td>
@@ -378,8 +447,8 @@ export function AthleteView({ app, sel, setSel }: { app: AppState; sel: Required
           )}
           {history.length > 1 && (
             <p className="hint below">
-              Überlappen sich die 90-%-Intervalle zweier Termine stark, ist eine Veränderung des 1RM noch nicht sicher von der
-              Messunsicherheit zu unterscheiden.
+              Ein Häkchen bei Δ 1RM heißt: Die Veränderung ist größer als die gemeinsame Messunsicherheit beider Schätzungen
+              (90 %). Ohne Häkchen lässt sie sich noch nicht sicher vom Rauschen unterscheiden.
             </p>
           )}
         </section>

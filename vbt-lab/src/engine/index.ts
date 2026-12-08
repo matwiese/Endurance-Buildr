@@ -8,3 +8,4 @@ export * from "./profile";
 export * from "./demo";
 export * from "./gymaware";
 export * from "./sessions";
+export * from "./lvp";

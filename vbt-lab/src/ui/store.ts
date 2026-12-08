@@ -13,6 +13,7 @@ import {
   type TestProtocol,
   DEFAULT_PROTOCOL,
   type ExerciseOverride,
+  type FitModel,
   type ProcessedSet,
   type SetRecord,
 } from "../engine";
@@ -47,6 +48,8 @@ export interface PersistedState {
   lastSync: number | null;
   /** GymAware-Abgleich: nur Einheiten, deren Name diesen Text enthält */
   activityFilter: string;
+  /** Auswertung der Last-Geschwindigkeits-Geraden: normal oder robust */
+  fitModel: FitModel;
   /** GymAware-Abgleich: alle Personen oder nur eine Auswahl */
   syncScope: "all" | "select";
   /** GymAware-IDs der ausgewählten Personen */
@@ -71,6 +74,7 @@ const INITIAL: PersistedState = {
   compare: null,
   lastSync: null,
   activityFilter: "",
+  fitModel: "ols",
   syncScope: "all",
   syncAthletes: [],
   groups: [],

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { buildProfile, byGerman, e1rmValue, fmt, fmtDate, lowR2 } from "../engine";
+import { buildProfile, byGerman, e1rmValue, estimateAccuracy, fmt, fmtDate, lowR2, summarizeAccuracy, type Accuracy } from "../engine";
 import { downloadCsv, Seg } from "./components";
 import type { AppState, Slot } from "./store";
 
@@ -21,6 +21,7 @@ interface Row {
   pmaxRel: number | null;
   mvt: number | null;
   mvtOwn: boolean;
+  accuracy: Accuracy | null;
   warns: number;
   flagText: string;
 }
@@ -41,7 +42,7 @@ const COLS: { key: keyof Row; label: string; n?: boolean; d?: number }[] = [
 ];
 
 export function TeamView({ app, openAthlete }: { app: AppState; openAthlete: (s: Required<Slot>) => void }) {
-  const { processed, state, settingsFor } = app;
+  const { processed, state, settingsFor, update } = app;
   const dates = useMemo(() => [...new Set(processed.map((s) => s.date))].sort().reverse(), [processed]);
   const [dateWant, setDate] = useState(dates[0]);
   const date = dates.includes(dateWant) ? dateWant : dates[0];
@@ -57,7 +58,8 @@ export function TeamView({ app, openAthlete }: { app: AppState; openAthlete: (s:
     }
     return [...groups.values()].map((g) => {
       const st = settingsFor(g[0].exercise, g[0].athlete);
-      const p = buildProfile(g, { mvt: st.mvt, metric: st.metric, excluded: state.excluded });
+      const opt = { mvt: st.mvt, metric: st.metric, excluded: state.excluded, model: state.fitModel };
+      const p = buildProfile(g, opt);
       const heavy = p.inc.filter((s) => s.load === p.maxL);
       const rm = e1rmValue(p);
       const w = p.flags.filter((f) => f.level === "warn");
@@ -79,11 +81,19 @@ export function TeamView({ app, openAthlete }: { app: AppState; openAthlete: (s:
         pmaxRel: p.pmax && p.bw ? p.pmax.power / p.bw : null,
         mvt: st.mvt,
         mvtOwn: st.mvtSource === "athlete",
+        accuracy: estimateAccuracy(g, opt),
         warns: w.length,
         flagText: w.map((f) => f.text).join("\n"),
       };
     });
-  }, [processed, date, settingsFor, state.excluded]);
+  }, [processed, date, settingsFor, state.excluded, state.fitModel]);
+
+  // Genauigkeit der Schätzung je Übung (nur Personen, die bis zu einer Einzelwiederholung getestet wurden)
+  const accuracyByExercise = useMemo(() => {
+    const m = new Map<string, Row[]>();
+    for (const r of rows) if (r.accuracy) (m.get(r.exercise) ?? m.set(r.exercise, []).get(r.exercise)!).push(r);
+    return [...m.entries()].sort((a, b) => byGerman(a[0], b[0]));
+  }, [rows]);
 
   const exercises = [...new Set(rows.map((r) => r.exercise))].sort(byGerman);
   const shown = rows
@@ -190,6 +200,99 @@ export function TeamView({ app, openAthlete }: { app: AppState; openAthlete: (s:
           für diese Person ein individueller Wert eingetragen ist.
         </p>
       </section>
+
+      {accuracyByExercise.length > 0 && (
+        <section className="panel">
+          <h2>Genauigkeit der 1RM-Schätzung</h2>
+          <p className="hint">
+            Für alle, die an diesem Termin bis zu einer Einzelwiederholung getestet wurden: Das 1RM wird nur aus den Sätzen mit
+            mehreren Wiederholungen (vor den Einzelwiederholungen) geschätzt und mit der schwersten bewältigten Last verglichen.
+            Plus heißt: Die Schätzung lag zu hoch. Die Geschwindigkeit am Maximum zeigt, welcher Wert für die Geschwindigkeit bei
+            1RM in dieser Gruppe passt.
+          </p>
+          <div className="scroll">
+            <table className="tbl compact">
+              <thead>
+                <tr>
+                  <th>Übung</th>
+                  <th className="n">Personen</th>
+                  <th className="n">Ø Abweichung</th>
+                  <th className="n">Ø Betrag</th>
+                  <th className="n" title="Anteil, bei dem das gemessene Maximum im 90-%-Intervall der Schätzung lag">im Intervall</th>
+                  <th className="n">Ø v am Maximum [m/s]</th>
+                  <th className="n">eingestellt [m/s]</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {accuracyByExercise.map(([ex, rs]) => {
+                  const sum = summarizeAccuracy(rs.map((r) => r.accuracy!));
+                  const set = settingsFor(ex);
+                  const vMean = sum.meanVAtMax != null ? Math.round(sum.meanVAtMax * 100) / 100 : null;
+                  return (
+                    <tr key={ex}>
+                      <td className="strong">{ex}</td>
+                      <td className="n">{sum.n}</td>
+                      <td className="n">{sum.meanErr != null ? `${sum.meanErr >= 0 ? "+" : "\u2212"}${fmt(Math.abs(sum.meanErr))} %` : "–"}</td>
+                      <td className="n">{sum.meanAbsErr != null ? `${fmt(sum.meanAbsErr)} %` : "–"}</td>
+                      <td className="n">{sum.hitRate != null ? `${Math.round(sum.hitRate * 100)} %` : "–"}</td>
+                      <td className="n">{fmt(sum.meanVAtMax, 2)}</td>
+                      <td className="n">{fmt(set.mvt, 2)}</td>
+                      <td>
+                        {vMean != null && vMean !== set.mvt && (
+                          <button
+                            className="linkbtn print-hide"
+                            title="Setzt den Wert der Übung für alle ohne individuellen Wert"
+                            onClick={() => update((s) => ({ overrides: { ...s.overrides, [ex]: { ...s.overrides[ex], mvt: vMean } } }))}
+                          >
+                            {fmt(vMean, 2)} m/s für die Übung übernehmen
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <details className="acc-detail">
+            <summary>Einzelwerte</summary>
+            <table className="tbl compact">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Übung</th>
+                  <th className="n">gemessen [kg]</th>
+                  <th className="n">v dort [m/s]</th>
+                  <th className="n">geschätzt [kg]</th>
+                  <th className="n">90-%-Intervall</th>
+                  <th className="n">Abweichung</th>
+                </tr>
+              </thead>
+              <tbody>
+                {accuracyByExercise.flatMap(([, rs]) =>
+                  rs.map((r) => {
+                    const a = r.accuracy!;
+                    return (
+                      <tr key={r.athlete + r.exercise}>
+                        <td>{r.athlete}</td>
+                        <td>{r.exercise}</td>
+                        <td className="n">{fmt(a.measured)}</td>
+                        <td className="n">{fmt(a.vAtMax, 2)}</td>
+                        <td className="n">{fmt(a.predicted)}</td>
+                        <td className="n">{a.predictedLo != null ? `${fmt(a.predictedLo, 0)}–${fmt(a.predictedHi, 0)}` : "–"}</td>
+                        <td className={`n${a.inInterval === false ? " bad" : ""}`}>
+                          {a.errPct != null ? `${a.errPct >= 0 ? "+" : "\u2212"}${fmt(Math.abs(a.errPct))} %` : "zu wenige Lasten"}
+                        </td>
+                      </tr>
+                    );
+                  }),
+                )}
+              </tbody>
+            </table>
+          </details>
+        </section>
+      )}
     </div>
   );
 }
