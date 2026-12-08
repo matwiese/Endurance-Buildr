@@ -128,14 +128,11 @@ export function AthleteView({ app, sel, setSel }: { app: AppState; sel: Required
               <span>Geschwindigkeit bei 1RM [m/s]</span>
               <NumInput value={settings.mvt} onChange={setMvt} min={0.05} max={3} placeholder="keine" />
               <small className={`mvt-src ${settings.mvtSource}`}>
-                {sourceText}
+                <span className="mvt-src-text">{sourceText}</span>
                 {settings.mvtSource === "athlete" && (
-                  <>
-                    {" · "}
-                    <button type="button" className="linkbtn print-hide" onClick={() => setMvt(null)}>
-                      zurück auf {settings.baseMvt != null ? `${fmt(settings.baseMvt, 2)} m/s` : "keine"}
-                    </button>
-                  </>
+                  <button type="button" className="linkbtn print-hide mvt-reset" onClick={() => setMvt(null)}>
+                    {settings.baseMvt != null ? `zurück auf ${fmt(settings.baseMvt, 2)} m/s setzen` : "individuellen Wert entfernen"}
+                  </button>
                 )}
               </small>
             </label>
