@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { buildFvProfile, buildProfile, byGerman, e1rmValue, estimateAccuracy, fmt, fmtDate, lowR2, summarizeAccuracy, type Accuracy } from "../engine";
 import { downloadCsv, Seg } from "./components";
+import { PdfButton } from "./pdf/PdfButton";
 import type { AppState, Slot } from "./store";
 
 interface Row {
@@ -141,6 +142,7 @@ export function TeamView({ app, openAthlete }: { app: AppState; openAthlete: (s:
           {exercises.length > 1 && (
             <Seg label="Übung" value={exFilter} onChange={setExFilter} options={[["__all", "Alle"], ...exercises.map((e) => [e, e] as [string, string])]} />
           )}
+          <PdfButton app={app} date={date} />
           <button className="btn print-hide" onClick={exportCsv}>
             Als CSV exportieren
           </button>

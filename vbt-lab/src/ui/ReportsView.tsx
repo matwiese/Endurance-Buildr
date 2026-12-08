@@ -14,6 +14,7 @@ import {
   type Profile,
 } from "../engine";
 import { downloadCsv, Seg } from "./components";
+import { PdfButton } from "./pdf/PdfButton";
 import type { AppState } from "./store";
 
 type Mode = "athlete" | "session";
@@ -60,6 +61,12 @@ export function ReportsView({ app }: { app: AppState }) {
     return out;
   }, [idx, sessionInfo, settingsFor, state.excluded, state.fitModel]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const lastTestDate = [...latestTests.entries()]
+    .filter(([k]) => k.startsWith(`${athlete}|`))
+    .map(([, t]) => t.date)
+    .sort()
+    .pop();
+
   // Session-Report: Termine mit Trainingseinheiten zuerst, sonst alle
   const allDates = [...new Set(processedGroup.map((s) => s.date))].sort().reverse();
   const [dateWant, setDate] = useState("");
@@ -92,8 +99,11 @@ export function ReportsView({ app }: { app: AppState }) {
               </select>
             </label>
           )}
+          {mode === "athlete" && athlete && lastTestDate && (
+            <PdfButton app={app} athlete={athlete} date={lastTestDate} label={`PDF-Bericht Profiltest ${fmtDate(lastTestDate)}`} />
+          )}
           <button className="btn subtle" onClick={() => window.print()}>
-            Drucken / als PDF speichern
+            Drucken
           </button>
         </div>
       </header>

@@ -17,6 +17,7 @@ import {
 } from "../engine";
 import { ProfileChart } from "./Chart";
 import { FvPanel } from "./FvPanel";
+import { PdfButton } from "./pdf/PdfButton";
 import { Key, Kpi, NumInput } from "./components";
 import { datesFor, exercisesFor, setsFor, type AppState, type Slot } from "./store";
 import { C } from "./theme";
@@ -136,6 +137,7 @@ export function AthleteView({ app, sel, setSel }: { app: AppState; sel: Required
                 )}
               </small>
             </label>
+            <PdfButton app={app} athlete={athlete} date={date} />
             <button className="btn subtle print-hide" onClick={() => window.print()}>
               Drucken
             </button>
