@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { get as idbGet, set as idbSet } from "idb-keyval";
+import { api, diffShared, extractShared, SHARED_MAPS, SHARED_VALUES, type Shared } from "./serverSync";
 import {
   byGerman,
   exerciseSettings,
@@ -7,6 +8,7 @@ import {
   processSets,
   sessionKey,
   setFingerprint,
+  athleteKey,
   type SessionInfo,
   type TestProtocol,
   DEFAULT_PROTOCOL,
@@ -36,6 +38,8 @@ export interface PersistedState {
   sets: SetRecord[];
   excluded: Record<string, boolean>;
   overrides: Record<string, ExerciseOverride>;
+  /** Individuelle Geschwindigkeit bei 1RM, Schlüssel "Person|Übung" */
+  athleteMvt: Record<string, number>;
   romPct: number;
   roundStep: number;
   compare: Slot[] | null;
@@ -61,6 +65,7 @@ const INITIAL: PersistedState = {
   sets: [],
   excluded: {},
   overrides: {},
+  athleteMvt: {},
   romPct: 85,
   roundStep: 0.5,
   compare: null,
@@ -113,40 +118,223 @@ const storage = {
   },
 };
 
+/** Im Server-Betrieb bleiben nur Ansichtseinstellungen im Browser. */
+const VIEW_KEY = "fv-lab-view-v1";
+const VIEW_KEYS = ["compare", "viewGroup", "testsOnly", "syncScope", "syncAthletes"] as const;
+const POLL_MS = 15000;
+
+function loadView(): Partial<PersistedState> {
+  try {
+    return JSON.parse(localStorage.getItem(VIEW_KEY) ?? "{}");
+  } catch {
+    return {};
+  }
+}
+function saveView(s: PersistedState) {
+  try {
+    localStorage.setItem(VIEW_KEY, JSON.stringify(Object.fromEntries(VIEW_KEYS.map((k) => [k, s[k]]))));
+  } catch {
+    /* egal */
+  }
+}
+
+/** Gemeinsamen Stand vom Server in einen App-Zustand übernehmen. */
+function fromServer(snapshot: { sets: SetRecord[]; settings: Record<string, unknown> }): Partial<PersistedState> {
+  const out: Record<string, unknown> = { sets: snapshot.sets };
+  for (const k of [...SHARED_MAPS, ...SHARED_VALUES]) {
+    if (Object.prototype.hasOwnProperty.call(snapshot.settings, k)) out[k] = snapshot.settings[k];
+    else out[k] = INITIAL[k];
+  }
+  return out as Partial<PersistedState>;
+}
+
+export type Mode = "loading" | "local" | "server";
+export type SyncStatus = "ok" | "saving" | "error";
+
+/** Daten aus der Zeit vor dem Server, die noch in diesem Browser liegen */
+export interface LegacyData {
+  sets: SetRecord[];
+  excluded: Record<string, boolean>;
+  overrides: Record<string, ExerciseOverride>;
+  athleteMvt: Record<string, number>;
+}
+
 export function useAppState() {
   const [state, setState] = useState<PersistedState>(INITIAL);
   const [ready, setReady] = useState(false);
+  const [mode, setMode] = useState<Mode>("loading");
+  const [user, setUser] = useState<string | null>(null);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>("ok");
+  const [legacy, setLegacy] = useState<LegacyData | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
+  // Server-Abgleich: zuletzt gespeicherter gemeinsamer Stand und dessen Version
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const syncedRef = useRef<Shared | null>(null);
+  const versionRef = useRef(0);
+  const busyRef = useRef(false);
+  const staleRef = useRef(false);
+
   useEffect(() => {
     let alive = true;
-    storage.load().then((s) => {
-      if (alive && s) setState({ ...INITIAL, ...s });
-      if (alive) setReady(true);
-    });
+    (async () => {
+      const [server, local] = await Promise.all([api.probe(), storage.load()]);
+      if (!alive) return;
+      if (server) {
+        const next = { ...INITIAL, ...loadView(), ...fromServer(server.snapshot) } as PersistedState;
+        syncedRef.current = extractShared(next);
+        versionRef.current = server.snapshot.version;
+        setUser(server.user);
+        setMode("server");
+        setState(next);
+        if (local?.sets?.length)
+          setLegacy({
+            sets: local.sets,
+            excluded: local.excluded ?? {},
+            overrides: local.overrides ?? {},
+            athleteMvt: local.athleteMvt ?? {},
+          });
+      } else {
+        setMode("local");
+        if (local) setState({ ...INITIAL, ...local });
+      }
+      setReady(true);
+    })();
     return () => {
       alive = false;
     };
   }, []);
 
+  /** Gemeinsamen Stand neu vom Server laden – nur, wenn hier nichts Ungespeichertes liegt. */
+  const refresh = useCallback(async () => {
+    if (mode !== "server" || busyRef.current || !syncedRef.current) return;
+    if (diffShared(syncedRef.current, extractShared(stateRef.current)).length) {
+      staleRef.current = true;
+      return;
+    }
+    busyRef.current = true;
+    try {
+      const snap = await api.data();
+      // Während des Ladens geändert? Dann zuerst speichern, später erneut laden
+      if (diffShared(syncedRef.current, extractShared(stateRef.current)).length) {
+        staleRef.current = true;
+        return;
+      }
+      const patch = fromServer(snap);
+      const next = { ...stateRef.current, ...patch };
+      syncedRef.current = extractShared(next);
+      versionRef.current = snap.version;
+      staleRef.current = false;
+      setState((s) => ({ ...s, ...patch }));
+      setSyncStatus("ok");
+      setSaveError(null);
+    } catch (e) {
+      setSyncStatus("error");
+      setSaveError(`Verbindung zum Server unterbrochen: ${(e as Error).message}`);
+    } finally {
+      busyRef.current = false;
+    }
+  }, [mode]);
+
+  /** Änderungen als Operationen an den Server schicken. */
+  const push = useCallback(async () => {
+    if (busyRef.current || !syncedRef.current) return;
+    const target = extractShared(stateRef.current);
+    const ops = diffShared(syncedRef.current, target);
+    if (!ops.length) {
+      if (staleRef.current) void refresh();
+      return;
+    }
+    busyRef.current = true;
+    setSyncStatus("saving");
+    try {
+      const r = await api.ops(ops);
+      syncedRef.current = target;
+      // Hat inzwischen jemand anderer gespeichert? Dann nachladen.
+      if (r.prevVersion !== versionRef.current) staleRef.current = true;
+      versionRef.current = r.version;
+      setSyncStatus("ok");
+      setSaveError(null);
+    } catch (e) {
+      setSyncStatus("error");
+      setSaveError(`Speichern auf dem Server fehlgeschlagen – wird wiederholt: ${(e as Error).message}`);
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => void push(), 5000);
+      return;
+    } finally {
+      busyRef.current = false;
+    }
+    // Was während des Sendens geändert wurde, gleich nachschicken
+    if (diffShared(syncedRef.current, extractShared(stateRef.current)).length) void push();
+    else if (staleRef.current) void refresh();
+  }, [refresh]);
+
+  // Speichern (lokal oder auf dem Server), leicht verzögert
   useEffect(() => {
     if (!ready) return;
     clearTimeout(timer.current);
     timer.current = setTimeout(() => {
-      storage.save(state).then(
-        () => setSaveError(null),
-        (e) => setSaveError(`Speichern fehlgeschlagen: ${e}`),
-      );
+      if (mode === "server") {
+        saveView(state);
+        void push();
+      } else {
+        storage.save(state).then(
+          () => setSaveError(null),
+          (e) => setSaveError(`Speichern fehlgeschlagen: ${e}`),
+        );
+      }
     }, 400);
     return () => clearTimeout(timer.current);
-  }, [state, ready]);
+  }, [state, ready, mode, push]);
+
+  // Server-Betrieb: regelmäßig und beim Zurückkehren zum Fenster auf Änderungen anderer prüfen
+  useEffect(() => {
+    if (mode !== "server") return;
+    const check = async () => {
+      if (document.hidden) return;
+      try {
+        const v = await api.version();
+        if (v !== versionRef.current || staleRef.current) await refresh();
+        else if (syncStatus === "error") setSyncStatus("ok");
+      } catch {
+        setSyncStatus("error");
+      }
+    };
+    const id = setInterval(check, POLL_MS);
+    const onFocus = () => void check();
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onFocus);
+    return () => {
+      clearInterval(id);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onFocus);
+    };
+  }, [mode, refresh, syncStatus]);
 
   const update = useCallback((patch: Partial<PersistedState> | ((s: PersistedState) => Partial<PersistedState>)) => {
     setState((s) => ({ ...s, ...(typeof patch === "function" ? patch(s) : patch) }));
   }, []);
 
-  const settingsFor = useCallback((exercise: string) => exerciseSettings(exercise, state.overrides), [state.overrides]);
+  /** Einstellungen einer Übung; mit Person inklusive individueller Geschwindigkeit bei 1RM */
+  const settingsFor = useCallback(
+    (exercise: string, athlete?: string) => exerciseSettings(exercise, state.overrides, athlete, state.athleteMvt),
+    [state.overrides, state.athleteMvt],
+  );
+
+  /** Individuelle Geschwindigkeit bei 1RM setzen (null = Eintrag entfernen) */
+  const setAthleteMvt = useCallback(
+    (athlete: string, exercise: string, value: number | null) =>
+      update((s) => {
+        const m = { ...s.athleteMvt };
+        const k = athleteKey(athlete, exercise);
+        if (value === null || !Number.isFinite(value)) delete m[k];
+        else m[k] = value;
+        return { athleteMvt: m };
+      }),
+    [update],
+  );
 
   /** Alle Sätze bewertet (der typische Weg wird immer aus allen Sätzen bestimmt) */
   const processedAll: ProcessedSet[] = useMemo(
@@ -203,8 +391,36 @@ export function useAppState() {
 
   const hiddenCount = processedAll.length - processed.length;
 
+  /** Daten aus diesem Browser auf den Server übernehmen (Einträge auf dem Server haben Vorrang) */
+  const importLegacy = useCallback(() => {
+    if (!legacy) return { added: 0, replaced: 0 };
+    const ids = new Set(state.sets.map((x) => x.id));
+    const prints = new Set(state.sets.map(setFingerprint));
+    const fresh = legacy.sets.filter((x) => !ids.has(x.id) && !prints.has(setFingerprint(x)));
+    const r = mergeSets(fresh);
+    update((s) => ({
+      excluded: { ...legacy.excluded, ...s.excluded },
+      overrides: { ...legacy.overrides, ...s.overrides },
+      athleteMvt: { ...legacy.athleteMvt, ...s.athleteMvt },
+    }));
+    void storage.save({ ...INITIAL, sets: [] });
+    setLegacy(null);
+    return r;
+  }, [legacy, mergeSets, update, state.sets]);
+  const discardLegacy = useCallback(() => {
+    void storage.save({ ...INITIAL, sets: [] });
+    setLegacy(null);
+  }, []);
+
   return {
     ready,
+    mode,
+    user,
+    syncStatus,
+    legacy,
+    importLegacy,
+    discardLegacy,
+    setAthleteMvt,
     processedAll,
     sessionInfo,
     hiddenCount,

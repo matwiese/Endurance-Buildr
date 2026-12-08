@@ -17,9 +17,9 @@ import { datesFor, exercisesFor, setsFor, type AppState, type Slot } from "./sto
 import { C } from "./theme";
 
 export function AthleteView({ app, sel, setSel }: { app: AppState; sel: Required<Slot>; setSel: (s: Partial<Slot>) => void }) {
-  const { processed, athletes, state, update, settingsFor, toggleExcluded, sessionInfo } = app;
+  const { processed, athletes, state, settingsFor, toggleExcluded, sessionInfo } = app;
   const { athlete, exercise, date } = sel;
-  const settings = settingsFor(exercise);
+  const settings = settingsFor(exercise, athlete);
   const exercises = exercisesFor(processed, athlete);
   const dates = datesFor(processed, athlete, exercise);
 
@@ -45,8 +45,21 @@ export function AthleteView({ app, sel, setSel }: { app: AppState; sel: Required
   const warns = prof.flags.filter((f) => f.level === "warn");
   const infos = [...prof.flags.filter((f) => f.level === "info"), ...protoFlags];
   const table = loadTable(prof, state.roundStep);
-  const setMvt = (v: number | null) =>
-    update((s) => ({ overrides: { ...s.overrides, [exercise]: { ...s.overrides[exercise], mvt: v } } }));
+  // Individuelle Geschwindigkeit bei 1RM: gilt nur für diese Person in dieser Übung
+  const setMvt = (v: number | null) => app.setAthleteMvt(athlete, exercise, v);
+  const round2 = (v: number) => Math.round(v * 100) / 100;
+  // Gemessene Geschwindigkeit an der schwersten Einzelwiederholung, über alle Profiltests
+  const measuredMvts = history
+    .filter((h) => sessionInfo(athlete, exercise, h.date)?.kind === "test")
+    .map((h) => heaviestLift(h.p.inc))
+    .filter((t): t is NonNullable<typeof t> => !!t && t.single)
+    .map((t) => t.v);
+  const meanMeasured = measuredMvts.length > 1 ? round2(measuredMvts.reduce((a, b) => a + b, 0) / measuredMvts.length) : null;
+  const sourceText = {
+    athlete: `individuell für ${athlete}`,
+    exercise: "für die Übung festgelegt",
+    default: "Standard der Übung",
+  }[settings.mvtSource];
   const vLabel = { mv: "Mean Velocity", pv: "Peak Velocity", mpv: "Mean Propulsive Velocity" }[settings.metric];
 
   return (
@@ -91,6 +104,17 @@ export function AthleteView({ app, sel, setSel }: { app: AppState; sel: Required
             <label className="field">
               <span>Geschwindigkeit bei 1RM [m/s]</span>
               <NumInput value={settings.mvt} onChange={setMvt} min={0.05} max={3} placeholder="keine" />
+              <small className={`mvt-src ${settings.mvtSource}`}>
+                {sourceText}
+                {settings.mvtSource === "athlete" && (
+                  <>
+                    {" · "}
+                    <button type="button" className="linkbtn print-hide" onClick={() => setMvt(null)}>
+                      zurück auf {settings.baseMvt != null ? `${fmt(settings.baseMvt, 2)} m/s` : "keine"}
+                    </button>
+                  </>
+                )}
+              </small>
             </label>
             <button className="btn subtle print-hide" onClick={() => window.print()}>
               Drucken
@@ -116,6 +140,16 @@ export function AthleteView({ app, sel, setSel }: { app: AppState; sel: Required
               Wurde bis zum Maximum getestet, ist das das gemessene 1RM und {fmt(top.v, 2)} m/s die individuelle Geschwindigkeit
               bei 1RM.
             </span>
+            {top.single && round2(top.v) !== settings.mvt && (
+              <button type="button" className="linkbtn print-hide" onClick={() => setMvt(round2(top.v))}>
+                {fmt(top.v, 2)} m/s als individuelle Geschwindigkeit übernehmen
+              </button>
+            )}
+            {meanMeasured != null && meanMeasured !== settings.mvt && (
+              <button type="button" className="linkbtn print-hide" onClick={() => setMvt(meanMeasured)}>
+                Mittel aus {measuredMvts.length} Tests übernehmen ({fmt(meanMeasured, 2)} m/s)
+              </button>
+            )}
           </p>
         )}
         <div className="kpis">

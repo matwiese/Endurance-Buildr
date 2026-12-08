@@ -4,68 +4,142 @@ Testsoftware für Coaches: Last-Geschwindigkeits- und Last-Leistungs-Profile aus
 mit 1RM-Schätzung inkl. 90-%-Intervall. Nachfolger der Einzeldatei-App „VBT-Profil“
 (Konzept und Arbeitsplan: `../docs/VBT-Force-Velocity-Konzept.md`).
 
-## Stand (Phase 1 – Fundament)
+## Stand
 
 - Rechen-Engine aus der VBT-Profil-App übernommen, modular und getestet. **Parität geprüft:**
   1RM, Pmax, R² und alle Warnhinweise sind auf dem Testdatensatz vom 11.09.2026 identisch.
-- Neu: 90-%-Intervall für das 1RM und Konfidenzband im Diagramm
-- Neu: Übungskatalog (Bench-Press-Varianten, Bench Pull, Back/Front Squat, Split Squat, Power Clean,
-  Power Snatch, Trap Bar und Barbell Deadlift) mit Standardwerten, Metrik (Mean oder Peak Velocity) und Begründung
-- Neu: Peak Velocity für Gewichtheberübungen; dort standardmäßig keine 1RM-Schätzung
-- Neu: Import mehrerer CSV-Dateien, Löschen einzelner Testtermine, Team-Export als CSV (Excel-tauglich),
-  Druckansicht, Δ 1RM und V0 im Verlauf, Rundung der Trainingslasten einstellbar
-- Keine Personendaten mehr in der ausgelieferten Datei; Beispieldaten mit fiktiven Personen
-- Speicherung im Browser (IndexedDB)
-- Server für die GymAware-Cloud-Anbindung: Token bleibt auf dem Server, Verbindungstest eingebaut.
-  **Der automatische Import folgt, sobald die API-Felder mit echten Zugangsdaten geprüft sind.**
+- 90-%-Intervall für das 1RM und Konfidenzband im Diagramm
+- Übungskatalog (Bench-Press-Varianten, Bench Pull, Back/Front Squat, Split Squat, Power Clean,
+  Power Snatch, Trap Bar und Barbell Deadlift) mit Standardwerten, Metrik und Begründung
+- **GymAware Cloud:** Abgleich direkt über die API, gezielt nach Personen oder Gruppen
+- **Stufentest-Erkennung:** Profiltests werden von Trainingseinheiten unterschieden, Protokoll-Check
+  (3 Wdh. bis zur Umstiegsgeschwindigkeit, danach Einzelwiederholungen), gemessenes Maximum
+- **Individuelle Geschwindigkeit bei 1RM** pro Person und Übung (Vorrang vor dem Wert der Übung),
+  mit Übernahme der gemessenen Geschwindigkeit am Maximum oder des Mittels aus mehreren Tests
+- **Zentrale Datenbank für mehrere Coaches** (SQLite, eine Datei auf dem Server), Benutzer mit Passwort,
+  tägliche Sicherung; Änderungen sehen alle Coaches nach spätestens 15 Sekunden
+- Import mehrerer CSV-Dateien, Team-Export als CSV (Excel-tauglich), Druckansicht, Verlauf
 
-## Starten
+## Betriebsarten
 
-Voraussetzung: Node.js ab Version 18.
+| | Speicherort der Daten | Für |
+|---|---|---|
+| **Firmenserver** (`npm start`) | zentrale Datenbank `server/data/fvlab.sqlite` | mehrere Coaches, Normalbetrieb |
+| **Einzeldatei** (`npm run build:single`) | nur im jeweiligen Browser | offline, zum Weitergeben, ohne GymAware-Abgleich |
 
-```bash
-npm install
-npm run build
-npm start          # -> http://127.0.0.1:8787
+Die App erkennt selbst, ob sie vom Server mit Datenbank kommt. Oben rechts im Kopf steht
+„Server-Datenbank · Name · gespeichert“ oder „Nur in diesem Browser gespeichert“.
+
+## Auf dem Firmenserver installieren (Windows)
+
+Voraussetzung: **Node.js ab Version 22.13** (empfohlen: aktuelle LTS-Version) von nodejs.org.
+
+1. Ordner `vbt-lab` auf den Server kopieren, z. B. nach `C:\ForceVelocityLab`.
+2. Eingabeaufforderung in diesem Ordner öffnen und einmalig ausführen:
+
+   ```bash
+   npm install
+   npm run build
+   ```
+
+3. Für jeden Coach ein Passwort verschlüsseln (das Ergebnis beginnt mit `scrypt$`):
+
+   ```bash
+   node server/hash-password.mjs "Passwort-von-Anna"
+   ```
+
+4. `server/config.example.json` nach `server/config.local.json` kopieren und ausfüllen:
+
+   ```json
+   {
+     "accountId": "GymAware-Account-ID",
+     "token": "GymAware-API-Token",
+     "host": "0.0.0.0",
+     "port": 8787,
+     "users": {
+       "anna": "scrypt$…",
+       "ben": "scrypt$…"
+     }
+   }
+   ```
+
+   Diese Datei enthält Zugangsdaten. Sie ist in `.gitignore` und darf nicht weitergegeben werden.
+5. Starten und testen: `npm start`, dann im Browser eines anderen PCs `http://SERVERNAME:8787`.
+   Falls die Seite nicht lädt, die Windows-Firewall für den Port öffnen
+   (PowerShell als Administrator):
+
+   ```bash
+   New-NetFirewallRule -DisplayName "Force-Velocity-Lab" -Direction Inbound -Protocol TCP -LocalPort 8787 -Action Allow
+   ```
+
+6. **Automatisch mit Windows starten** – Aufgabenplanung („Task Scheduler“):
+   *Einfache Aufgabe erstellen* → Trigger *Beim Start des Computers* → Aktion *Programm starten*:
+   Programm `C:\Program Files\nodejs\node.exe`, Argumente `server\server.mjs`,
+   *Starten in* `C:\ForceVelocityLab`. In den Eigenschaften: *Unabhängig von der Benutzeranmeldung ausführen*.
+   (Alternativ als Windows-Dienst mit NSSM.)
+
+### Daten aus einem Browser übernehmen
+
+Wer die App bisher lokal benutzt hat, sieht beim ersten Öffnen über den Server unter *Daten* das Angebot
+„Daten aus diesem Browser übernehmen?“. Übernehmen fügt die Sätze zur gemeinsamen Datenbank hinzu;
+was dort schon vorhanden ist, bleibt unverändert.
+
+### Sicherung
+
+- Der Server legt täglich eine Kopie in `server/data/backups/` an und behält die letzten 30
+  (`backupKeep`). Diesen Ordner in die normale Datensicherung der Firma aufnehmen.
+- Unter *Daten → Datenbestand → Sicherung jetzt herunterladen* gibt es jederzeit eine aktuelle Kopie.
+- Wiederherstellen: Server stoppen, `server/data/fvlab.sqlite` durch die Sicherung ersetzen
+  (Dateien `fvlab.sqlite-wal` und `-shm` daneben löschen), Server starten.
+
+### Update auf eine neue Version
+
+Server stoppen, neue Programmdateien über den Ordner kopieren, **`server/config.local.json` und
+`server/data/` behalten**, dann `npm install` und `npm run build`, Server starten.
+
+### HTTPS (empfohlen)
+
+Ohne HTTPS gehen Passwörter unverschlüsselt durchs Firmennetz. Zertifikat und Schlüssel (PEM-Dateien,
+z. B. von der IT) eintragen, dann läuft die App unter `https://SERVERNAME:8787`:
+
+```json
+"tlsCert": "C:/ForceVelocityLab/cert/server.crt",
+"tlsKey": "C:/ForceVelocityLab/cert/server.key"
 ```
 
-Entwicklung mit Live-Reload: `npm run dev` (Server parallel mit `npm start` für die /api-Routen).
+### Alle Einstellungen
 
-Offline-Variante als **eine einzige HTML-Datei** (wie die bisherige App, ohne GymAware-Sync):
+| `config.local.json` | Umgebungsvariable | Standard | Bedeutung |
+|---|---|---|---|
+| `accountId`, `token` | `GYMAWARE_ACCOUNT_ID`, `GYMAWARE_TOKEN` | – | GymAware-Zugang (Settings → Tokens) |
+| `users` | – | – | Coaches: Name → Passwort-Hash |
+| `appUser`, `appPassword` | `APP_USER`, `APP_PASSWORD` | – | einzelner gemeinsamer Zugang (Alternative zu `users`) |
+| `host`, `port` | `HOST`, `PORT` | `127.0.0.1`, `8787` | `0.0.0.0` = im Netz erreichbar |
+| `dbPath` | `DB_PATH` | `server/data/fvlab.sqlite` | `off` = keine zentrale Datenbank |
+| `backupDir`, `backupKeep` | `BACKUP_DIR`, `BACKUP_KEEP` | `server/data/backups`, `30` | tägliche Sicherung |
+| `tlsCert`, `tlsKey` | `TLS_CERT`, `TLS_KEY` | – | HTTPS |
+| – | `FVLAB_CONFIG` | `server/config.local.json` | anderer Ort der Konfigurationsdatei |
 
-```bash
-npm run build:single   # -> dist-single/index.html
-```
+## Was die Coaches teilen
 
-## GymAware-Zugang einrichten
+Gemeinsam (in der Datenbank): Sätze, ausgeschlossene Sätze, Einstellungen der Übungen, individuelle
+Geschwindigkeiten bei 1RM, eigene Gruppen, Stufentest-Ablauf, Mindestweg, Rundung.
+Pro Browser: Vergleichsauswahl, gewählte Gruppe, „nur Profiltests“, Auswahl für den GymAware-Abgleich.
 
-1. In der GymAware Cloud unter *Settings → Tokens* Account-ID und API-Token erzeugen.
-2. `server/config.example.json` nach `server/config.local.json` kopieren und ausfüllen
-   (die Datei ist in `.gitignore` und kommt nie ins Repository), oder Umgebungsvariablen setzen:
-   `GYMAWARE_ACCOUNT_ID`, `GYMAWARE_TOKEN`.
-3. Server neu starten, in der App unter *Daten → GymAware Cloud → Verbindung testen*.
-   Angezeigt werden nur Anzahl und Feldnamen der Datensätze, keine Personendaten.
+Ändern zwei Coaches gleichzeitig, bleiben beide Änderungen erhalten, solange sie verschiedene Einträge
+betreffen (z. B. verschiedene Sätze). Beim selben Eintrag gilt die zuletzt gespeicherte Änderung.
 
-## Als Webapp betreiben
-
-Die App ist eine normale Webapp. Für den Betrieb im Netz:
-
-- Server auf einem Rechner oder Hosting in der EU starten, `HOST=0.0.0.0`
-- **Unbedingt** `APP_USER` und `APP_PASSWORD` setzen (Zugangsschutz) und HTTPS davorschalten
-  (z. B. Reverse-Proxy wie Caddy oder nginx, oder ein Hosting-Anbieter mit TLS)
-- Die Messdaten liegen derzeit im Browser des jeweiligen Geräts. Eine zentrale Datenbank
-  für mehrere Coaches und Geräte ist Teil von Phase 2.
-
-## Tests
+## Entwicklung
 
 ```bash
-npm test
+npm run dev     # Live-Reload; parallel `npm start` für die /api-Routen
+npm test        # Rechenkern, Abgleich, Datenbank
 ```
 
 ## Struktur
 
 ```
-src/engine/   Rechenkern (rein funktional, ohne UI): CSV, Übungskatalog, Statistik, Profil
-src/ui/       Ansichten (Athlet:in, Vergleich, Team, Daten), Diagramm, Speicher
-server/       Server: Auslieferung + GymAware-Proxy (ohne Abhängigkeiten)
+src/engine/   Rechenkern (rein funktional, ohne UI): CSV, GymAware, Übungskatalog, Statistik, Profil, Tests
+src/ui/       Ansichten (Athlet:in, Vergleich, Team, Daten), Diagramm, Speicher, Server-Abgleich
+server/       Server ohne Abhängigkeiten: Auslieferung, GymAware-Proxy, Datenbank, Benutzer
 ```

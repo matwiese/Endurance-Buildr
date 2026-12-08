@@ -47,6 +47,11 @@ export default function App() {
             : "Noch keine Daten"}
           {app.saveError && <span className="save-err"> · {app.saveError}</span>}
         </div>
+        <div className={`storage-mode ${app.mode === "server" ? `srv ${app.syncStatus}` : "loc"}`}>
+          {app.mode === "server"
+            ? `Server-Datenbank${app.user ? ` · ${app.user}` : ""} · ${{ ok: "gespeichert", saving: "speichert …", error: "keine Verbindung" }[app.syncStatus]}`
+            : "Nur in diesem Browser gespeichert"}
+        </div>
         {hasData && (
           <div className="viewfilter">
             <label>

@@ -7,7 +7,8 @@ import type { AppState } from "./store";
 type Msg = { ok?: string; error?: string } | null;
 
 export function DataView({ app }: { app: AppState }) {
-  const { state, update, processedAll: processed, exercises, settingsFor, mergeSets, sessionInfo } = app;
+  const { state, update, processedAll: processed, exercises, settingsFor, mergeSets, sessionInfo, mode, legacy } = app;
+  const server = mode === "server";
   const [msg, setMsg] = useState<Msg>(null);
   const [over, setOver] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -47,6 +48,30 @@ export function DataView({ app }: { app: AppState }) {
   return (
     <div className="page narrow">
       <h1>Daten und Einstellungen</h1>
+
+      {server && legacy && (
+        <section className="panel legacy">
+          <h2>Daten aus diesem Browser übernehmen?</h2>
+          <p>
+            In diesem Browser liegen noch {legacy.sets.length} Sätze aus der Zeit vor der Server-Datenbank. Beim Übernehmen kommen sie
+            zur gemeinsamen Datenbank dazu; Sätze, die dort schon vorhanden sind, bleiben unverändert.
+          </p>
+          <div className="row-btns">
+            <button
+              className="btn solid-ink"
+              onClick={() => {
+                const r = app.importLegacy();
+                setMsg({ ok: `${r.added} Sätze aus diesem Browser in die Server-Datenbank übernommen.` });
+              }}
+            >
+              Auf den Server übernehmen
+            </button>
+            <button className="btn" onClick={app.discardLegacy}>
+              Nicht übernehmen, aus dem Browser entfernen
+            </button>
+          </div>
+        </section>
+      )}
 
       <section className="panel">
         <h2>Export importieren</h2>
@@ -94,6 +119,15 @@ export function DataView({ app }: { app: AppState }) {
             <p>
               {nAthletes} Athlet:innen, {state.sets.length} Sätze. Testtermine: {dates.map(fmtDate).join(", ")}.
             </p>
+            {server && (
+              <p className="hint">
+                Die Daten liegen in der gemeinsamen Datenbank auf dem Server; Änderungen sehen alle Coaches nach spätestens 15 Sekunden.
+                Der Server legt täglich eine Sicherung an.{" "}
+                <a href="./api/backup" download>
+                  Sicherung jetzt herunterladen
+                </a>
+              </p>
+            )}
             <table className="tbl compact">
               <thead>
                 <tr>
@@ -159,10 +193,10 @@ export function DataView({ app }: { app: AppState }) {
                 onClick={() => {
                   update({ sets: [], excluded: {}, compare: null });
                   setConfirmDelete(false);
-                  setMsg({ ok: "Alle Messdaten wurden auf diesem Gerät gelöscht." });
+                  setMsg({ ok: server ? "Alle Messdaten wurden aus der Server-Datenbank gelöscht." : "Alle Messdaten wurden auf diesem Gerät gelöscht." });
                 }}
               >
-                Wirklich alle Messdaten löschen
+                {server ? "Wirklich löschen – für alle Coaches" : "Wirklich alle Messdaten löschen"}
               </button>
               <button className="btn" onClick={() => setConfirmDelete(false)}>
                 Abbrechen
@@ -260,6 +294,10 @@ export function DataView({ app }: { app: AppState }) {
                           ariaLabel={`Geschwindigkeit bei 1RM für ${ex}`}
                           onChange={(v) => setOverride(ex, { mvt: v })}
                         />
+                        {(() => {
+                          const n = Object.keys(state.athleteMvt).filter((k) => k.endsWith(`|${ex}`)).length;
+                          return n ? <div className="note">{n === 1 ? "1 Person mit eigenem Wert" : `${n} Personen mit eigenem Wert`}</div> : null;
+                        })()}
                       </td>
                       <td>
                         <button className="linkbtn" disabled={!custom} onClick={() => resetOverride(ex)}>

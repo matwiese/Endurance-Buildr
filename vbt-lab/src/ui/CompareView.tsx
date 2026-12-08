@@ -37,7 +37,7 @@ export function CompareView({ app, openAthlete }: { app: AppState; openAthlete: 
   };
 
   const items = slots.map((slot, i) => {
-    const st = settingsFor(slot.exercise);
+    const st = settingsFor(slot.exercise, slot.athlete);
     const prof = buildProfile(setsFor(processed, slot.athlete, slot.exercise, slot.date), {
       mvt: st.mvt,
       metric: st.metric,

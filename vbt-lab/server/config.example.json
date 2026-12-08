@@ -3,8 +3,15 @@
   "token": "DEIN-API-TOKEN",
   "base": "https://cloud.gymaware.com/api",
   "auth": "basic",
-  "appUser": "coach",
-  "appPassword": "",
-  "host": "127.0.0.1",
-  "port": 8787
+  "host": "0.0.0.0",
+  "port": 8787,
+  "users": {
+    "anna": "scrypt$… (mit node server/hash-password.mjs erzeugen)",
+    "ben": "scrypt$…"
+  },
+  "dbPath": "server/data/fvlab.sqlite",
+  "backupDir": "server/data/backups",
+  "backupKeep": 30,
+  "tlsCert": "",
+  "tlsKey": ""
 }

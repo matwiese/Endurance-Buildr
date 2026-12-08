@@ -19,6 +19,8 @@ interface Row {
   v0: number | null;
   pmax: number | null;
   pmaxRel: number | null;
+  mvt: number | null;
+  mvtOwn: boolean;
   warns: number;
   flagText: string;
 }
@@ -54,7 +56,7 @@ export function TeamView({ app, openAthlete }: { app: AppState; openAthlete: (s:
       groups.get(k)!.push(s);
     }
     return [...groups.values()].map((g) => {
-      const st = settingsFor(g[0].exercise);
+      const st = settingsFor(g[0].exercise, g[0].athlete);
       const p = buildProfile(g, { mvt: st.mvt, metric: st.metric, excluded: state.excluded });
       const heavy = p.inc.filter((s) => s.load === p.maxL);
       const rm = e1rmValue(p);
@@ -75,6 +77,8 @@ export function TeamView({ app, openAthlete }: { app: AppState; openAthlete: (s:
         v0: p.valid ? p.lin!.a : null,
         pmax: p.pmax ? p.pmax.power : null,
         pmaxRel: p.pmax && p.bw ? p.pmax.power / p.bw : null,
+        mvt: st.mvt,
+        mvtOwn: st.mvtSource === "athlete",
         warns: w.length,
         flagText: w.map((f) => f.text).join("\n"),
       };
@@ -97,8 +101,8 @@ export function TeamView({ app, openAthlete }: { app: AppState; openAthlete: (s:
   const exportCsv = () =>
     downloadCsv(
       `Testergebnisse_${date}.csv`,
-      ["Name", "Übung", "Datum", "KG [kg]", "Lasten", "Schwerste Last [kg]", "v dort [m/s]", "R²", "1RM [kg]", "1RM 90% unten", "1RM 90% oben", "1RM/KG", "V0 [m/s]", "Pmax [W]", "Pmax [W/kg]", "Warnungen"],
-      shown.map((r) => [r.athlete, r.exercise, fmtDate(r.date), r.bw, r.nLoads, r.maxL, r.vMax, r.r2, r.e1rm, r.lo, r.hi, r.rel, r.v0, r.pmax, r.pmaxRel, r.flagText.replace(/\n/g, " | ")]),
+      ["Name", "Übung", "Datum", "KG [kg]", "Lasten", "Schwerste Last [kg]", "v dort [m/s]", "R²", "1RM [kg]", "1RM 90% unten", "1RM 90% oben", "v bei 1RM [m/s]", "v bei 1RM individuell", "1RM/KG", "V0 [m/s]", "Pmax [W]", "Pmax [W/kg]", "Warnungen"],
+      shown.map((r) => [r.athlete, r.exercise, fmtDate(r.date), r.bw, r.nLoads, r.maxL, r.vMax, r.r2, r.e1rm, r.lo, r.hi, r.mvt, r.mvtOwn ? "ja" : "nein", r.rel, r.v0, r.pmax, r.pmaxRel, r.flagText.replace(/\n/g, " | ")]),
     );
 
   return (
@@ -157,8 +161,16 @@ export function TeamView({ app, openAthlete }: { app: AppState; openAthlete: (s:
                   <td className="n">{fmt(r.maxL)}</td>
                   <td className="n">{fmt(r.vMax, 2)}</td>
                   <td className={`n${lowR2(r.r2) ? " bad" : ""}`}>{fmt(r.r2, 2)}</td>
-                  <td className="n strong" title={r.lo != null ? `90 %: ${fmt(r.lo, 0)}–${fmt(r.hi, 0)} kg` : undefined}>
+                  <td
+                    className="n strong"
+                    title={
+                      r.e1rm
+                        ? `${r.lo != null ? `90 %: ${fmt(r.lo, 0)}–${fmt(r.hi, 0)} kg · ` : ""}bei ${fmt(r.mvt, 2)} m/s${r.mvtOwn ? " (individuell)" : ""}`
+                        : undefined
+                    }
+                  >
                     {fmt(r.e1rm)}
+                    {r.e1rm && r.mvtOwn ? <sup className="own">i</sup> : null}
                   </td>
                   <td className="n">{fmt(r.rel, 2)}</td>
                   <td className="n">{fmt(r.v0, 2)}</td>
@@ -174,7 +186,8 @@ export function TeamView({ app, openAthlete }: { app: AppState; openAthlete: (s:
         </div>
         <p className="hint below">
           Zeile anklicken, um das Profil zu öffnen. Die Zahl unter Hinweise zeigt, wie viele Warnungen zur Datenqualität das
-          Profil hat. Über dem 1RM zeigt der Tooltip das 90-%-Intervall.
+          Profil hat. Über dem 1RM zeigt der Tooltip das 90-%-Intervall und die verwendete Geschwindigkeit bei 1RM; ein kleines „i“ heißt, dass
+          für diese Person ein individueller Wert eingetragen ist.
         </p>
       </section>
     </div>

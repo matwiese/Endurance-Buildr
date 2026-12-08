@@ -3,3 +3,4 @@ dist
 dist-single
 .env
 server/config.local.json
+server/data

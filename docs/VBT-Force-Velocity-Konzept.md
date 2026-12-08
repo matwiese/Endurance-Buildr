@@ -153,7 +153,9 @@ GymAware Cloud API ──► Sync-Worker (Token serverseitig, inkrementell)
 
 > **Entscheidungen (04.12.2026):** GymAware-Premium-Zugang vorhanden · nur Coaches, Schwerpunkt Testsoftware · Webapp · Übungen: alle gängigen Bench-Press-Varianten, Bench Pull, Back Squat, Power Clean, Power Snatch, Split Squat, Trap Bar Deadlift, Barbell Deadlift · CMJ-Analyzer und Sprint-FVP bleiben eigene Tools (Modul M3 dafür nur über Datenaustausch, Rollen für Athlet:innen entfallen vorerst).
 >
-> **Status:** Phase 1 umgesetzt in `vbt-lab/` (siehe README dort).
+> **Entscheidungen (08.12.2026):** Mean Velocity bleibt Standard; Geschwindigkeit bei 1RM pro Person und Übung individuell einstellbar · Betrieb auf einem Server in der Firma für mehrere Coaches mit zentraler Datenbank (SQLite-Datei auf dem Server).
+>
+> **Status:** Phase 1, GymAware-Abgleich, Stufentest-Erkennung, individuelle Geschwindigkeit bei 1RM und zentrale Datenbank umgesetzt in `vbt-lab/` (siehe README dort).
 
 Aufwand in Personentagen (PT) für 1 Entwickler:in mit Sportwissenschafts-Rückkopplung. Jede Phase endet mit einer nutzbaren Version.
 

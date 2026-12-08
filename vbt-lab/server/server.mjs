@@ -6,28 +6,36 @@
  *  - hält den GymAware-API-Token serverseitig; der Browser sieht ihn nie
  *  - optional: Passwortschutz für die ganze App (APP_PASSWORD)
  *
- * Konfiguration über Umgebungsvariablen oder server/config.local.json:
+ * Konfiguration über Umgebungsvariablen oder server/config.local.json (anderer Ort: FVLAB_CONFIG):
  *   GYMAWARE_ACCOUNT_ID   Account-ID aus GymAware Cloud → Settings → Tokens
  *   GYMAWARE_TOKEN        API-Token aus derselben Seite
  *   GYMAWARE_BASE         Standard: https://cloud.gymaware.com/api
  *   GYMAWARE_AUTH         "basic" (Standard: Account-ID als Benutzer, Token als Passwort) oder "bearer"
- *   APP_USER / APP_PASSWORD  Zugangsschutz für die App (empfohlen, sobald der Server im Netz erreichbar ist)
- *   HOST / PORT           Standard 127.0.0.1:8787
+ *   APP_USER / APP_PASSWORD  Zugangsschutz mit einem gemeinsamen Benutzer
+ *   users                 (nur config.local.json) mehrere Coaches: { "anna": "scrypt$…", … }
+ *                         Hash erzeugen: node server/hash-password.mjs
+ *   DB_PATH               zentrale Datenbank (Standard: server/data/fvlab.sqlite); "off" schaltet sie ab
+ *   BACKUP_DIR / BACKUP_KEEP  tägliche Sicherungen (Standard: server/data/backups, 30 Stück)
+ *   TLS_CERT / TLS_KEY    Pfade zu Zertifikat und Schlüssel → HTTPS
+ *   HOST / PORT           Standard 127.0.0.1:8787; für das Firmennetz HOST=0.0.0.0
  *
  * Hinweis: Die genauen Endpunkte, Parameter und Felder der GymAware-API sind noch nicht
  * mit echten Zugangsdaten geprüft. Der Endpunkt /api/gymaware/probe dient genau dazu.
  */
 import { createServer } from "node:http";
+import { createServer as createHttpsServer } from "node:https";
 import { readFile, stat } from "node:fs/promises";
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, extname, join, normalize } from "node:path";
+import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync } from "node:fs";
+import { dirname, extname, isAbsolute, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { tmpdir } from "node:os";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const DIST = join(here, "..", "dist");
 
 const fileCfg = (() => {
-  const p = join(here, "config.local.json");
+  const p = process.env.FVLAB_CONFIG ?? join(here, "config.local.json");
   if (!existsSync(p)) return {};
   try {
     return JSON.parse(readFileSync(p, "utf8"));
@@ -48,6 +56,74 @@ const APP_USER = cfg("APP_USER", "appUser", "coach");
 const APP_PASSWORD = cfg("APP_PASSWORD", "appPassword");
 const HOST = cfg("HOST", "host", "127.0.0.1");
 const PORT = Number(cfg("PORT", "port", 8787));
+/** Relative Pfade gelten ab dem Projektordner (vbt-lab). */
+const inProject = (p) => (p ? (isAbsolute(p) ? p : resolve(here, "..", p)) : p);
+const DB_PATH = cfg("DB_PATH", "dbPath", join(here, "data", "fvlab.sqlite"));
+const BACKUP_DIR = inProject(cfg("BACKUP_DIR", "backupDir", join(here, "data", "backups")));
+const BACKUP_KEEP = Number(cfg("BACKUP_KEEP", "backupKeep", 30));
+const TLS_CERT = inProject(cfg("TLS_CERT", "tlsCert"));
+const TLS_KEY = inProject(cfg("TLS_KEY", "tlsKey"));
+
+/** Benutzer: Name → Passwort (Klartext oder "scrypt$salz$hash"). */
+const USERS = (() => {
+  const u = {};
+  if (fileCfg.users && typeof fileCfg.users === "object") Object.assign(u, fileCfg.users);
+  if (APP_PASSWORD) u[APP_USER] = APP_PASSWORD;
+  return u;
+})();
+const authEnabled = Object.keys(USERS).length > 0;
+
+function checkPassword(stored, given) {
+  const s = String(stored);
+  if (s.startsWith("scrypt$")) {
+    const [, salt, hash] = s.split("$");
+    const want = Buffer.from(hash ?? "", "base64");
+    if (!want.length) return false;
+    const got = scryptSync(given, Buffer.from(salt ?? "", "base64"), want.length);
+    return timingSafeEqual(want, got);
+  }
+  const a = Buffer.from(s);
+  const b = Buffer.from(String(given));
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+/** Zentrale Datenbank – nur, wenn Node SQLite mitbringt (ab Node 22.13). */
+let DB = null;
+let dbError = null;
+if (String(DB_PATH).toLowerCase() !== "off") {
+  try {
+    const { openDb } = await import("./db.mjs");
+    DB = openDb(inProject(DB_PATH));
+  } catch (e) {
+    dbError = e.message;
+  }
+}
+
+function backupName(d = new Date()) {
+  const p = (n) => String(n).padStart(2, "0");
+  return `fvlab-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}.sqlite`;
+}
+
+/** Tägliche Sicherung; ältere als BACKUP_KEEP werden entfernt. */
+function dailyBackup() {
+  if (!DB) return;
+  try {
+    mkdirSync(BACKUP_DIR, { recursive: true });
+    const file = join(BACKUP_DIR, backupName());
+    if (!existsSync(file)) {
+      DB.backupTo(file);
+      console.log(`Sicherung erstellt: ${file}`);
+    }
+    const old = readdirSync(BACKUP_DIR)
+      .filter((f) => /^fvlab-\d{4}-\d{2}-\d{2}\.sqlite$/.test(f))
+      .sort()
+      .reverse()
+      .slice(BACKUP_KEEP);
+    for (const f of old) unlinkSync(join(BACKUP_DIR, f));
+  } catch (e) {
+    console.error("Sicherung fehlgeschlagen:", e.message);
+  }
+}
 
 const gaConfigured = () => !!(GA.token && (GA.auth === "bearer" || GA.accountId));
 
@@ -326,12 +402,14 @@ function send(res, code, body, type = "application/json; charset=utf-8") {
   res.end(typeof body === "string" || Buffer.isBuffer(body) ? body : JSON.stringify(body));
 }
 
+/** Liefert den angemeldeten Benutzer, "" ohne Zugangsschutz, oder null bei falscher Anmeldung. */
 function authorized(req) {
-  if (!APP_PASSWORD) return true;
+  if (!authEnabled) return "";
   const h = req.headers.authorization ?? "";
-  if (!h.startsWith("Basic ")) return false;
+  if (!h.startsWith("Basic ")) return null;
   const [u, ...p] = Buffer.from(h.slice(6), "base64").toString().split(":");
-  return u === APP_USER && p.join(":") === APP_PASSWORD;
+  if (!Object.hasOwn(USERS, u)) return null;
+  return checkPassword(USERS[u], p.join(":")) ? u : null;
 }
 
 async function serveStatic(req, res) {
@@ -356,13 +434,44 @@ async function serveStatic(req, res) {
   }
 }
 
-const server = createServer(async (req, res) => {
-  if (!authorized(req)) {
+async function handle(req, res) {
+  const user = authorized(req);
+  if (user === null) {
     res.writeHead(401, { "WWW-Authenticate": 'Basic realm="Force-Velocity-Lab", charset="UTF-8"', ...SECURITY_HEADERS });
     return res.end("Anmeldung erforderlich");
   }
   const { pathname } = new URL(req.url, "http://x");
   try {
+    if (pathname === "/api/me") return send(res, 200, { user: user || null, db: !!DB, dbError });
+    if (["/api/data", "/api/version", "/api/ops", "/api/backup"].includes(pathname)) {
+      if (!DB) return send(res, 404, { error: "Keine zentrale Datenbank aktiv.", dbError });
+      if (pathname === "/api/data") return send(res, 200, DB.snapshot());
+      if (pathname === "/api/version") return send(res, 200, { version: DB.version() });
+      if (pathname === "/api/ops") {
+        if (req.method !== "POST") return send(res, 405, { error: "Nur POST" });
+        const body = await readJson(req, 100_000_000);
+        try {
+          return send(res, 200, DB.apply(body.ops, user || null));
+        } catch (e) {
+          return send(res, 400, { error: e.message });
+        }
+      }
+      // Sicherung zum Herunterladen
+      const tmp = join(tmpdir(), `fvlab-${randomBytes(6).toString("hex")}.sqlite`);
+      try {
+        DB.backupTo(tmp);
+        const body = await readFile(tmp);
+        res.writeHead(200, {
+          "Content-Type": "application/vnd.sqlite3",
+          "Content-Disposition": `attachment; filename="${backupName()}"`,
+          "Cache-Control": "no-store",
+          ...SECURITY_HEADERS,
+        });
+        return res.end(body);
+      } finally {
+        if (existsSync(tmp)) unlinkSync(tmp);
+      }
+    }
     if (pathname === "/api/gymaware/status") return send(res, 200, { configured: gaConfigured(), base: GA.base });
     if (pathname === "/api/gymaware/probe") {
       if (!gaConfigured()) return send(res, 400, { probes: [], error: "Keine Zugangsdaten hinterlegt." });
@@ -393,7 +502,10 @@ const server = createServer(async (req, res) => {
     console.error(e);
     return send(res, 500, { error: "Interner Fehler" });
   }
-});
+}
+
+const tls = TLS_CERT && TLS_KEY;
+const server = tls ? createHttpsServer({ cert: readFileSync(TLS_CERT), key: readFileSync(TLS_KEY) }, handle) : createServer(handle);
 
 server.on("error", (e) => {
   if (e.code === "EADDRINUSE") {
@@ -407,8 +519,22 @@ server.on("error", (e) => {
 });
 
 server.listen(PORT, HOST, () => {
-  console.log(`Force-Velocity-Lab läuft auf http://${HOST}:${PORT}`);
+  console.log(`Force-Velocity-Lab läuft auf ${tls ? "https" : "http"}://${HOST}:${PORT}`);
   console.log(`GymAware-Zugang: ${gaConfigured() ? "hinterlegt" : "nicht hinterlegt"} (${GA.base})`);
-  if (!APP_PASSWORD && HOST !== "127.0.0.1" && HOST !== "localhost")
-    console.warn("WARNUNG: Server ist im Netz erreichbar, aber APP_PASSWORD ist nicht gesetzt.");
+  if (DB) console.log(`Datenbank: ${inProject(DB_PATH)} (${DB.countSets()} Sätze, Version ${DB.version()})`);
+  else console.log(`Datenbank: aus${dbError ? ` – ${dbError}` : ""} (jeder Browser speichert für sich)`);
+  console.log(`Anmeldung: ${authEnabled ? Object.keys(USERS).join(", ") : "keine"}`);
+  if (!authEnabled && HOST !== "127.0.0.1" && HOST !== "localhost")
+    console.warn("WARNUNG: Server ist im Netz erreichbar, aber es sind keine Benutzer/Passwörter gesetzt.");
+  dailyBackup();
+  setInterval(dailyBackup, 3600 * 1000).unref();
 });
+
+for (const sig of ["SIGINT", "SIGTERM"])
+  process.on(sig, () => {
+    try {
+      DB?.close();
+    } finally {
+      process.exit(0);
+    }
+  });

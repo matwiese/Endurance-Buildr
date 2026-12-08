@@ -207,3 +207,16 @@ code{font-size:13px;background:var(--chalk);padding:1px 5px;border-radius:4px}
 
 .measured{margin:-8px 0 16px;font-size:14.5px;max-width:none!important}
 .measured .hint{display:block;margin-top:2px}
+.storage-mode{font-size:12px;color:var(--muted);padding-bottom:8px}
+.storage-mode.srv::before,.storage-mode.loc::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:var(--muted);vertical-align:middle}
+.storage-mode.srv.ok::before{background:#2e7d32}
+.storage-mode.srv.saving::before{background:#f0a500}
+.storage-mode.srv.error{color:var(--red)}
+.storage-mode.srv.error::before{background:var(--red)}
+.panel.legacy{border-left:4px solid #f0a500}
+.hint{font-size:13px;color:var(--muted)}
+@media print{.storage-mode{display:none}}
+.mvt-src{font-size:11px;color:var(--muted)}
+.mvt-src.athlete{color:var(--ink);font-weight:600}
+.measured .linkbtn{display:inline-block;margin:4px 12px 0 0}
+sup.own{font-size:10px;color:var(--muted);margin-left:2px}

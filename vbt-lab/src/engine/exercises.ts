@@ -253,16 +253,37 @@ export interface ExerciseSettings {
   mvt: number | null;
   metric: VelocityMetric;
   mvtIsDefault: boolean;
+  /** Herkunft der Geschwindigkeit bei 1RM: Person, Übung (für alle geändert) oder Standard */
+  mvtSource: "athlete" | "exercise" | "default";
+  /** Wert, der ohne individuellen Eintrag gelten würde */
+  baseMvt: number | null;
 }
 
-export function exerciseSettings(name: string, overrides: Record<string, ExerciseOverride>): ExerciseSettings {
+/** Schlüssel für individuelle Werte pro Person und Übung */
+export const athleteKey = (athlete: string, exercise: string) => `${athlete}|${exercise}`;
+
+/**
+ * Einstellungen für eine Übung; mit Person zusätzlich deren individuelle Geschwindigkeit bei 1RM.
+ * Vorrang: individueller Wert > für die Übung geänderter Wert > Standard aus dem Katalog.
+ */
+export function exerciseSettings(
+  name: string,
+  overrides: Record<string, ExerciseOverride>,
+  athlete?: string,
+  athleteMvt?: Record<string, number>,
+): ExerciseSettings {
   const def = resolveExercise(name);
   const o = overrides[name] ?? {};
   const hasMvt = Object.prototype.hasOwnProperty.call(o, "mvt");
+  const baseMvt = hasMvt ? (o.mvt ?? null) : def.mvt;
+  const own = athlete && athleteMvt ? athleteMvt[athleteKey(athlete, name)] : undefined;
+  const hasOwn = typeof own === "number" && Number.isFinite(own);
   return {
     def,
-    mvt: hasMvt ? (o.mvt ?? null) : def.mvt,
+    mvt: hasOwn ? own : baseMvt,
     metric: o.metric ?? def.metric,
     mvtIsDefault: !hasMvt,
+    mvtSource: hasOwn ? "athlete" : hasMvt ? "exercise" : "default",
+    baseMvt,
   };
 }
