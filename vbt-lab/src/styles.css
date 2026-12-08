@@ -225,3 +225,11 @@ sup.own{font-size:10px;color:var(--muted);margin-left:2px}
 .tbl td.down{color:var(--red);font-weight:600}
 .panel.daily .kpis{margin-bottom:6px}
 .acc-detail{margin-top:12px}.acc-detail summary{cursor:pointer;font-size:14px}
+.builder-inputs{display:flex;flex-wrap:wrap;gap:14px 20px;align-items:flex-end;margin:6px 0 14px}
+.builder-inputs .seg{align-self:flex-start}
+.block-plan td{vertical-align:top}
+.week-in{white-space:nowrap}
+.tbl.compact .week-in input[type=number]{width:52px;min-width:0;padding:3px 5px;margin:0 3px;font:inherit}
+.block-plan select{font:inherit;padding:2px 4px}
+.tbl tr.bad-row td{color:var(--red)}
+.tbl tr.current td{background:#f3f6fa}

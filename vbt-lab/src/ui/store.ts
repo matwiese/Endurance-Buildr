@@ -14,6 +14,11 @@ import {
   DEFAULT_PROTOCOL,
   type ExerciseOverride,
   type FitModel,
+  type AdjustMethod,
+  type BlockWeek,
+  type LiftType,
+  type RepMaxModel,
+  type Volume,
   type ProcessedSet,
   type SetRecord,
 } from "../engine";
@@ -62,7 +67,47 @@ export interface PersistedState {
   testsOnly: boolean;
   /** Ablauf des Stufentests (für den Protokoll-Check) */
   protocol: TestProtocol;
+  /** Rep Builder: Eingaben (pro Browser) */
+  builder: BuilderState;
 }
+
+export interface BuilderState {
+  exercise: string | null;
+  scope: "athlete" | "all";
+  athlete: string | null;
+  model: RepMaxModel;
+  roundStep: number;
+  target: "rir" | "rpe" | "perc" | "velocity";
+  reps: number;
+  rir: number;
+  perc: number;
+  velocity: number;
+  vlLimit: number;
+  method: AdjustMethod;
+  volume: Volume;
+  type: LiftType;
+  scheme: string;
+  weeks: BlockWeek[];
+}
+
+export const DEFAULT_BUILDER: BuilderState = {
+  exercise: null,
+  scope: "all",
+  athlete: null,
+  model: "epley",
+  roundStep: 2.5,
+  target: "rir",
+  reps: 5,
+  rir: 2,
+  perc: 75,
+  velocity: 0.7,
+  vlLimit: 20,
+  method: "rir",
+  volume: "normal",
+  type: "grinding",
+  scheme: "linear",
+  weeks: [-3, -2, -1, 0].map((step) => ({ reps: 5, sets: 3, step })),
+};
 
 const INITIAL: PersistedState = {
   sets: [],
@@ -81,6 +126,7 @@ const INITIAL: PersistedState = {
   viewGroup: null,
   testsOnly: true,
   protocol: DEFAULT_PROTOCOL,
+  builder: DEFAULT_BUILDER,
 };
 
 declare global {
@@ -124,7 +170,7 @@ const storage = {
 
 /** Im Server-Betrieb bleiben nur Ansichtseinstellungen im Browser. */
 const VIEW_KEY = "fv-lab-view-v1";
-const VIEW_KEYS = ["compare", "viewGroup", "testsOnly", "syncScope", "syncAthletes"] as const;
+const VIEW_KEYS = ["compare", "viewGroup", "testsOnly", "syncScope", "syncAthletes", "builder"] as const;
 const POLL_MS = 15000;
 
 function loadView(): Partial<PersistedState> {

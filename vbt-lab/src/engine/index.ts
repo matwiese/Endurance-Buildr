@@ -9,3 +9,4 @@ export * from "./demo";
 export * from "./gymaware";
 export * from "./sessions";
 export * from "./lvp";
+export * from "./repbuilder";

@@ -3,14 +3,16 @@ import { fmtDate } from "./engine";
 import { AthleteView } from "./ui/AthleteView";
 import { CompareView } from "./ui/CompareView";
 import { DataView } from "./ui/DataView";
+import { RepBuilderView } from "./ui/RepBuilderView";
 import { resolveSlot, useAppState, type Slot } from "./ui/store";
 import { TeamView } from "./ui/TeamView";
 
-type Tab = "athlete" | "compare" | "team" | "data";
+type Tab = "athlete" | "compare" | "team" | "builder" | "data";
 const TABS: [Tab, string][] = [
   ["athlete", "Athlet:in"],
   ["compare", "Vergleich"],
   ["team", "Team"],
+  ["builder", "Rep Builder"],
   ["data", "Daten"],
 ];
 
@@ -115,6 +117,7 @@ export default function App() {
       {visible && effectiveTab === "athlete" && sel && <AthleteView app={app} sel={sel} setSel={(s) => setWant((w) => ({ exercise: w.exercise, ...s }))} />}
       {visible && effectiveTab === "compare" && <CompareView app={app} openAthlete={openAthlete} />}
       {visible && effectiveTab === "team" && <TeamView app={app} openAthlete={openAthlete} />}
+      {visible && effectiveTab === "builder" && <RepBuilderView app={app} />}
       {effectiveTab === "data" && <DataView app={app} />}
     </div>
   );
