@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import {
+  buildFvProfile,
   buildProfile,
   dailyEstimate,
   e1rmChange,
@@ -15,6 +16,7 @@ import {
   type Profile,
 } from "../engine";
 import { ProfileChart } from "./Chart";
+import { FvPanel } from "./FvPanel";
 import { Key, Kpi, NumInput } from "./components";
 import { datesFor, exercisesFor, setsFor, type AppState, type Slot } from "./store";
 import { C } from "./theme";
@@ -62,6 +64,10 @@ export function AthleteView({ app, sel, setSel }: { app: AppState; sel: Required
   const warns = prof.flags.filter((f) => f.level === "warn");
   const infos = [...prof.flags.filter((f) => f.level === "info"), ...protoFlags];
   const table = loadTable(prof, state.roundStep);
+  // Kraft-Geschwindigkeits-Profil, dazu das des vorigen Termins zum Vergleich
+  const fvOf = (p: Profile) => buildFvProfile(p.all, { excluded: state.excluded, bodyFactor: settings.bodyFactor });
+  const fv = fvOf(prof);
+  const fvEarlier = earlier[0] ? { label: `Termin vom ${fmtDate(earlier[0].date)}`, fv: fvOf(earlier[0].p) } : null;
   // Individuelle Geschwindigkeit bei 1RM: gilt nur für diese Person in dieser Übung
   const setMvt = (v: number | null) => app.setAthleteMvt(athlete, exercise, v);
   const round2 = (v: number) => Math.round(v * 100) / 100;
@@ -395,6 +401,8 @@ export function AthleteView({ app, sel, setSel }: { app: AppState; sel: Required
           </div>
         </section>
 
+        <FvPanel fv={fv} earlier={fvEarlier} />
+
         <section className="panel">
           <h2>Verlauf</h2>
           {history.length > 1 ? (
@@ -407,6 +415,7 @@ export function AthleteView({ app, sel, setSel }: { app: AppState; sel: Required
                   <th className="n">Δ 1RM</th>
                   <th className="n">V0 [m/s]</th>
                   <th className="n">Pmax [W]</th>
+                  <th className="n">F0 [N]</th>
                   <th className="n">R²</th>
                 </tr>
               </thead>
@@ -433,6 +442,7 @@ export function AthleteView({ app, sel, setSel }: { app: AppState; sel: Required
                       </td>
                       <td className="n">{h.p.valid ? fmt(h.p.lin!.a, 2) : "–"}</td>
                       <td className="n">{h.p.pmax ? fmt(h.p.pmax.power, 0) : "–"}</td>
+                      <td className="n">{fmt(fvOf(h.p).f0, 0)}</td>
                       <td className="n">{h.p.valid && isNum(h.p.lin!.r2) ? fmt(h.p.lin!.r2, 2) : "–"}</td>
                     </tr>
                   );

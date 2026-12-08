@@ -122,6 +122,8 @@ function protocolDemo(startId: number): SetRecord[] {
         mp: Math.round(load * 9.81 * mv * 100) / 100,
         pp: Math.round(load * 9.81 * mv * 1.45 * 1.6 * 100) / 100,
         rom: Math.round(ROM[ex] * (1 + noise(0.02)) * 1000) / 10,
+        // Mean Force auf die Hantel: bei schnellen Wiederholungen etwas über m·g
+        mf: Math.round(load * 9.81 * (1 + 0.12 * mv + noise(0.01))),
       };
     });
     out.push({

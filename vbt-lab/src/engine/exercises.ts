@@ -246,6 +246,8 @@ export function resolveExercise(name: string): ExerciseDef {
 export interface ExerciseOverride {
   mvt?: number | null;
   metric?: VelocityMetric;
+  /** Anteil der Körpermasse für das Kraft-Geschwindigkeits-Profil (0–1) */
+  bodyFactor?: number;
 }
 
 export interface ExerciseSettings {
@@ -257,6 +259,8 @@ export interface ExerciseSettings {
   mvtSource: "athlete" | "exercise" | "default";
   /** Wert, der ohne individuellen Eintrag gelten würde */
   baseMvt: number | null;
+  /** Anteil der Körpermasse für das Kraft-Geschwindigkeits-Profil */
+  bodyFactor: number;
 }
 
 /** Schlüssel für individuelle Werte pro Person und Übung */
@@ -285,5 +289,6 @@ export function exerciseSettings(
     mvtIsDefault: !hasMvt,
     mvtSource: hasOwn ? "athlete" : hasMvt ? "exercise" : "default",
     baseMvt,
+    bodyFactor: o.bodyFactor ?? def.bodyMassFactor,
   };
 }

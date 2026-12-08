@@ -36,7 +36,7 @@ export function DataView({ app }: { app: AppState }) {
   const nAthletes = new Set(state.sets.map((s) => s.athlete)).size;
   const dropped = processed.filter((s) => s.fastestDropped).length;
   const nExcluded = Object.keys(state.excluded).length;
-  const setOverride = (ex: string, patch: { mvt?: number | null; metric?: VelocityMetric }) =>
+  const setOverride = (ex: string, patch: { mvt?: number | null; metric?: VelocityMetric; bodyFactor?: number }) =>
     update((s) => ({ overrides: { ...s.overrides, [ex]: { ...s.overrides[ex], ...patch } } }));
   const resetOverride = (ex: string) =>
     update((s) => {
@@ -275,6 +275,7 @@ export function DataView({ app }: { app: AppState }) {
                   <th>Erkannt als</th>
                   <th>Metrik</th>
                   <th className="n">v bei 1RM [m/s]</th>
+                  <th className="n" title="Anteil der Körpermasse, der für das Kraft-Geschwindigkeits-Profil mitbewegt wird">Körpermasse [%]</th>
                   <th />
                 </tr>
               </thead>
@@ -309,6 +310,16 @@ export function DataView({ app }: { app: AppState }) {
                           const n = Object.keys(state.athleteMvt).filter((k) => k.endsWith(`|${ex}`)).length;
                           return n ? <div className="note">{n === 1 ? "1 Person mit eigenem Wert" : `${n} Personen mit eigenem Wert`}</div> : null;
                         })()}
+                      </td>
+                      <td className="n">
+                        <NumInput
+                          value={Math.round(st.bodyFactor * 100)}
+                          step={5}
+                          min={0}
+                          max={100}
+                          ariaLabel={`Körpermassen-Anteil für ${ex}`}
+                          onChange={(v) => v != null && setOverride(ex, { bodyFactor: Math.min(100, Math.max(0, v)) / 100 })}
+                        />
                       </td>
                       <td>
                         <button className="linkbtn" disabled={!custom} onClick={() => resetOverride(ex)}>
@@ -356,7 +367,28 @@ export function DataView({ app }: { app: AppState }) {
           vergleichbar sind. Bei Power Clean und Power Snatch wertet die App standardmäßig die Peak Velocity und schätzt kein 1RM.
         </p>
         <p>
-          Deine Daten, ausgeschlossenen Sätze und Einstellungen werden in diesem Browser auf diesem Gerät gespeichert
+          <strong>Robuste Gerade.</strong> Wahlweise gewichtet eine Huber-Regression Sätze herunter, die deutlich neben den anderen
+          liegen. Die Streuung wird dabei mindestens mit 0,03 m/s angesetzt, damit saubere Profile unverändert bleiben.
+        </p>
+        <p>
+          <strong>Genauigkeit und Tagesform.</strong> Wurde bis zu einer Einzelwiederholung getestet, schätzt die App das 1RM nur
+          aus den Sätzen mit mehreren Wiederholungen und vergleicht es mit der schwersten bewältigten Last. An Trainingstagen
+          ergibt sich das Tages-1RM aus den Sätzen des Tages und der Steigung des letzten Profiltests. Eine Veränderung zwischen
+          zwei Tests gilt als deutlich, wenn sie größer ist als die gemeinsame Unsicherheit beider Schätzungen (90 %).
+        </p>
+        <p>
+          <strong>Kraft-Geschwindigkeits-Profil.</strong> Kraft je Satz = (Last + Anteil der Körpermasse) · (g + a). Den Faktor
+          (g + a) liefert die Mean Force von GymAware geteilt durch die Hantelmasse; ohne Mean Force wird mit g gerechnet. Durch
+          Kraft und Mean Velocity wird eine Gerade gelegt: F0 (Kraft bei v = 0), V0 (v ohne Kraft), Pmax = F0 · V0 / 4 und die
+          Steigung S_FV. Den Anteil der Körpermasse je Übung legst du oben in der Übungstabelle fest.
+        </p>
+        <p>
+          <strong>Rep Builder.</strong> Reps-Max-Modelle (Epley, Epley modifiziert, linear), Anpassungsmethoden (RIR-Inkrement,
+          Deducted Intensity, Relative Intensity, % Max Reps) und Progressionstabellen folgen Mladen Jovanović (R-Paket STMr) mit
+          dessen Standardwerten. Die erwarteten Geschwindigkeiten kommen aus dem Last-Geschwindigkeits-Profil der Person.
+        </p>
+        <p>
+          Gespeichert wird entweder in der Datenbank auf dem Server (wenn die App vom Firmenserver kommt) oder in diesem Browser
           (IndexedDB). Es werden keine Messdaten an Dritte übertragen.
         </p>
       </section>

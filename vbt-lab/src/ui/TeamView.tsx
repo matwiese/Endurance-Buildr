@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { buildProfile, byGerman, e1rmValue, estimateAccuracy, fmt, fmtDate, lowR2, summarizeAccuracy, type Accuracy } from "../engine";
+import { buildFvProfile, buildProfile, byGerman, e1rmValue, estimateAccuracy, fmt, fmtDate, lowR2, summarizeAccuracy, type Accuracy } from "../engine";
 import { downloadCsv, Seg } from "./components";
 import type { AppState, Slot } from "./store";
 
@@ -22,6 +22,10 @@ interface Row {
   mvt: number | null;
   mvtOwn: boolean;
   accuracy: Accuracy | null;
+  f0: number | null;
+  fvV0: number | null;
+  fvPmax: number | null;
+  sfv: number | null;
   warns: number;
   flagText: string;
 }
@@ -82,6 +86,10 @@ export function TeamView({ app, openAthlete }: { app: AppState; openAthlete: (s:
         mvt: st.mvt,
         mvtOwn: st.mvtSource === "athlete",
         accuracy: estimateAccuracy(g, opt),
+        ...(() => {
+          const fv = buildFvProfile(g, { excluded: state.excluded, bodyFactor: st.bodyFactor });
+          return { f0: fv.f0, fvV0: fv.v0, fvPmax: fv.pmax, sfv: fv.sfv };
+        })(),
         warns: w.length,
         flagText: w.map((f) => f.text).join("\n"),
       };
@@ -111,8 +119,8 @@ export function TeamView({ app, openAthlete }: { app: AppState; openAthlete: (s:
   const exportCsv = () =>
     downloadCsv(
       `Testergebnisse_${date}.csv`,
-      ["Name", "Übung", "Datum", "KG [kg]", "Lasten", "Schwerste Last [kg]", "v dort [m/s]", "R²", "1RM [kg]", "1RM 90% unten", "1RM 90% oben", "v bei 1RM [m/s]", "v bei 1RM individuell", "1RM/KG", "V0 [m/s]", "Pmax [W]", "Pmax [W/kg]", "Warnungen"],
-      shown.map((r) => [r.athlete, r.exercise, fmtDate(r.date), r.bw, r.nLoads, r.maxL, r.vMax, r.r2, r.e1rm, r.lo, r.hi, r.mvt, r.mvtOwn ? "ja" : "nein", r.rel, r.v0, r.pmax, r.pmaxRel, r.flagText.replace(/\n/g, " | ")]),
+      ["Name", "Übung", "Datum", "KG [kg]", "Lasten", "Schwerste Last [kg]", "v dort [m/s]", "R²", "1RM [kg]", "1RM 90% unten", "1RM 90% oben", "v bei 1RM [m/s]", "v bei 1RM individuell", "1RM/KG", "V0 [m/s]", "Pmax [W]", "Pmax [W/kg]", "F0 [N]", "V0 F-v [m/s]", "Pmax F-v [W]", "S_FV [N·s/m]", "Warnungen"],
+      shown.map((r) => [r.athlete, r.exercise, fmtDate(r.date), r.bw, r.nLoads, r.maxL, r.vMax, r.r2, r.e1rm, r.lo, r.hi, r.mvt, r.mvtOwn ? "ja" : "nein", r.rel, r.v0, r.pmax, r.pmaxRel, r.f0, r.fvV0, r.fvPmax, r.sfv, r.flagText.replace(/\n/g, " | ")]),
     );
 
   return (

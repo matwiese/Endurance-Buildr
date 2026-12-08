@@ -109,7 +109,7 @@ function series(item: ChartItem, rel: boolean): Series | null {
   };
 }
 
-function useWidth<T extends HTMLElement>() {
+export function useWidth<T extends HTMLElement>() {
   const ref = useRef<T>(null);
   const [w, setW] = useState(800);
   useEffect(() => {
