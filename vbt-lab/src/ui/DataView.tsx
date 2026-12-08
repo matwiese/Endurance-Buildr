@@ -200,6 +200,26 @@ export function DataView({ app }: { app: AppState }) {
           wegen zu kurzen Wegs übergangen.
         </p>
 
+        <h3>Ablauf des Stufentests</h3>
+        <div className="mvt-grid">
+          <label className="field">
+            <span>Wiederholungen pro Stufe</span>
+            <NumInput value={state.protocol.repsHigh} step={1} min={1} max={10} onChange={(v) => v != null && update((s) => ({ protocol: { ...s.protocol, repsHigh: Math.round(v) } }))} />
+          </label>
+          <label className="field">
+            <span>bis der erste Rep langsamer ist als [m/s]</span>
+            <NumInput value={state.protocol.switchV} min={0.1} max={2} onChange={(v) => v != null && update((s) => ({ protocol: { ...s.protocol, switchV: v } }))} />
+          </label>
+          <label className="field">
+            <span>danach Wiederholungen pro Stufe</span>
+            <NumInput value={state.protocol.repsLow} step={1} min={1} max={10} onChange={(v) => v != null && update((s) => ({ protocol: { ...s.protocol, repsLow: Math.round(v) } }))} />
+          </label>
+        </div>
+        <p className="hint">
+          Abweichungen vom Ablauf zeigt die Einzelauswertung als Hinweis. Die Geschwindigkeit des ersten Reps ist immer die Mean
+          Velocity, wie sie GymAware im Training anzeigt.
+        </p>
+
         <h3>Übungen</h3>
         {exercises.length ? (
           <div className="scroll">

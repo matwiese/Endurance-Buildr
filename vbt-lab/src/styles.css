@@ -204,3 +204,6 @@ code{font-size:13px;background:var(--chalk);padding:1px 5px;border-radius:4px}
 .viewfilter label{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
 .viewfilter input{accent-color:var(--blue);width:15px;height:15px}
 .viewfilter select{font:inherit;font-size:13px;border:1px solid var(--rule);border-radius:6px;padding:3px 6px;background:var(--paper);color:var(--ink)}
+
+.measured{margin:-8px 0 16px;font-size:14.5px;max-width:none!important}
+.measured .hint{display:block;margin-top:2px}

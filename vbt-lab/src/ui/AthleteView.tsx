@@ -1,5 +1,16 @@
 import { useMemo } from "react";
-import { buildProfile, e1rmValue, fmt, fmtDate, isNum, loadTable, lowR2, type Profile } from "../engine";
+import {
+  buildProfile,
+  e1rmValue,
+  fmt,
+  fmtDate,
+  heaviestLift,
+  isNum,
+  loadTable,
+  lowR2,
+  protocolFlags,
+  type Profile,
+} from "../engine";
 import { ProfileChart } from "./Chart";
 import { Key, Kpi, NumInput } from "./components";
 import { datesFor, exercisesFor, setsFor, type AppState, type Slot } from "./store";
@@ -28,8 +39,11 @@ export function AthleteView({ app, sel, setSel }: { app: AppState; sel: Required
 
   const { lin, valid, bw, pmax, e1rm } = prof;
   const rm = e1rmValue(prof);
+  const isTest = sessionInfo(athlete, exercise, date)?.kind === "test";
+  const top = heaviestLift(prof.inc);
+  const protoFlags = isTest ? protocolFlags(prof.all, state.protocol) : [];
   const warns = prof.flags.filter((f) => f.level === "warn");
-  const infos = prof.flags.filter((f) => f.level === "info");
+  const infos = [...prof.flags.filter((f) => f.level === "info"), ...protoFlags];
   const table = loadTable(prof, state.roundStep);
   const setMvt = (v: number | null) =>
     update((s) => ({ overrides: { ...s.overrides, [exercise]: { ...s.overrides[exercise], mvt: v } } }));
@@ -91,6 +105,18 @@ export function AthleteView({ app, sel, setSel }: { app: AppState; sel: Required
               Kennwerte sind entsprechend vorsichtig zu lesen.
             </span>
           </div>
+        )}
+        {isTest && top && (
+          <p className="measured">
+            <strong>Schwerste bewältigte Last: {fmt(top.load)} kg</strong> mit {fmt(top.v, 2)} m/s
+            {top.single ? " (Einzelwiederholung)" : ""}
+            {rm ? ` · geschätztes 1RM ${fmt(rm)} kg, ${rm >= top.load ? "+" : "\u2212"}${fmt(Math.abs((rm / top.load - 1) * 100))} % dazu` : ""}
+            <span className="hint">
+              {" "}
+              Wurde bis zum Maximum getestet, ist das das gemessene 1RM und {fmt(top.v, 2)} m/s die individuelle Geschwindigkeit
+              bei 1RM.
+            </span>
+          </p>
         )}
         <div className="kpis">
           <Kpi

@@ -271,3 +271,27 @@ describe("Profiltest oder Training", async () => {
     expect(classifySessions(sets).get(sessionKey(sets[0]))!.kind).toBe("test");
   });
 });
+
+describe("Stufentest-Protokoll", async () => {
+  const { classifySessions, sessionKey, protocolFlags, heaviestLift, DEFAULT_PROTOCOL } = await import("../sessions");
+  const seq = (spec: [number, number[]][]) => spec.map(([L, mvs], i) => set(String(i + 1), L, mvs));
+  it("Aufwärmen + 5×3 auf einer Last ist Training", () => {
+    const sets = seq([[20, [1, 1, 1]], [40, [1, 1, 1]], [60, [1, 1, 1]], [80, [1, 1, 1]], [80, [1, 1, 1]], [80, [1, 1, 1]], [80, [1, 1, 1]]]);
+    const info = classifySessions(sets).get(sessionKey(sets[0]))!;
+    expect(info.kind).toBe("training");
+    expect(info.reason).toMatch(/80 kg wurde 4-mal/);
+  });
+  it("euer Protokoll: 3 Reps bis < 0,6 m/s, dann Einzel-Reps bis zum Maximum", () => {
+    const sets = seq([[20, [1.4, 1.4, 1.3]], [40, [1.1, 1.1, 1.0]], [60, [0.8, 0.8, 0.75]], [70, [0.55]], [80, [0.4]], [90, [0.25]], [95, [0.18]]]);
+    expect(classifySessions(sets).get(sessionKey(sets[0]))!.kind).toBe("test");
+    expect(protocolFlags(processSets(sets, 85, mvOnly), DEFAULT_PROTOCOL)).toEqual([]);
+    expect(heaviestLift(processSets(sets, 85, mvOnly))).toMatchObject({ load: 95, v: 0.18, single: true });
+  });
+  it("meldet Abweichungen vom Protokoll", () => {
+    const sets = seq([[20, [1.4, 1.4]], [40, [1.1, 1.1, 1.0]], [60, [0.55]], [70, [0.45, 0.44, 0.4]]]);
+    const f = protocolFlags(processSets(sets, 85, mvOnly), DEFAULT_PROTOCOL).map((x) => x.text);
+    expect(f).toHaveLength(2);
+    expect(f[0]).toMatch(/20 kg.*2 statt 3/);
+    expect(f[1]).toMatch(/70 kg.*3 statt 1/);
+  });
+});

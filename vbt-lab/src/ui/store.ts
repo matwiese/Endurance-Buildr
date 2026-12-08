@@ -8,6 +8,8 @@ import {
   sessionKey,
   setFingerprint,
   type SessionInfo,
+  type TestProtocol,
+  DEFAULT_PROTOCOL,
   type ExerciseOverride,
   type ProcessedSet,
   type SetRecord,
@@ -51,6 +53,8 @@ export interface PersistedState {
   viewGroup: string | null;
   /** Ansicht: nur Profiltests zeigen, Training ausblenden */
   testsOnly: boolean;
+  /** Ablauf des Stufentests (für den Protokoll-Check) */
+  protocol: TestProtocol;
 }
 
 const INITIAL: PersistedState = {
@@ -67,6 +71,7 @@ const INITIAL: PersistedState = {
   groups: [],
   viewGroup: null,
   testsOnly: true,
+  protocol: DEFAULT_PROTOCOL,
 };
 
 declare global {
