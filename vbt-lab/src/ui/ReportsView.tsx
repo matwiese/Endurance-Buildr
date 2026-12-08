@@ -102,6 +102,7 @@ export function ReportsView({ app }: { app: AppState }) {
           {mode === "athlete" && athlete && lastTestDate && (
             <PdfButton app={app} athlete={athlete} date={lastTestDate} label={`PDF-Bericht Profiltest ${fmtDate(lastTestDate)}`} />
           )}
+          {mode === "athlete" && athlete && lastTestDate && <PdfButton app={app} athlete={athlete} date={lastTestDate} development label="PDF-Entwicklungsbericht" />}
           <button className="btn subtle" onClick={() => window.print()}>
             Drucken
           </button>

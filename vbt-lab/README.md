@@ -30,7 +30,11 @@ mit 1RM-Schätzung inkl. 90-%-Intervall. Nachfolger der Einzeldatei-App „VBT-P
   Übersicht mit allen Übungen des Termins (1RM mit 90-%-Intervall, gemessenes Maximum, 1RM/KG, Veränderung
   zum Vortest, V0, Pmax, F0), Kernaussagen, Testablauf und Methode; je Übung Kennwerte, Last-Geschwindigkeits-
   und Leistungsdiagramm mit Vortest, Trainingslasten mit Zielgeschwindigkeit, Kraft-Geschwindigkeits-Profil,
-  alle Sätze, Hinweise zur Datenqualität und Verlauf. Team-PDF mit Deckblatt (Rangliste je Übung)
+  alle Sätze, Hinweise zur Datenqualität. Team-PDF mit Deckblatt (Rangliste je Übung)
+- **Entwicklung im PDF:** je Übung eine Entwicklungsseite (Veränderung erster → letzter Test, Trend je 4 Wochen,
+  Einordnung in Worten, 1RM-Verlauf mit 90-%-Bereich und gemessenem Maximum, alle Profilgeraden übereinander,
+  Geschwindigkeit bei gleicher Last, Verläufe von V0, Pmax und F0, Tabelle aller Tests). Eigener
+  „PDF-Entwicklungsbericht“ über alle Übungen und Tests einer Person (Athlet:in und Berichte)
 - Import mehrerer CSV-Dateien, Team-Export als CSV (Excel-tauglich), Druckansicht, Verlauf
 
 ## Betriebsarten

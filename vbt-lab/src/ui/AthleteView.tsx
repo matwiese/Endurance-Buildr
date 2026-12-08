@@ -138,6 +138,7 @@ export function AthleteView({ app, sel, setSel }: { app: AppState; sel: Required
               </small>
             </label>
             <PdfButton app={app} athlete={athlete} date={date} />
+            <PdfButton app={app} athlete={athlete} date={date} development label="PDF-Entwicklung" />
             <button className="btn subtle print-hide" onClick={() => window.print()}>
               Drucken
             </button>

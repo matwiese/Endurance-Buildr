@@ -1,16 +1,35 @@
 import { useState } from "react";
-import { athleteReport, athletesOn, reportContext } from "../reportData";
+import { athleteReport, athletesOn, developmentReport, reportContext } from "../reportData";
 import type { AppState } from "../store";
 
 /** Knopf, der den Profiltest-Bericht als PDF erzeugt und herunterlädt (PDF-Bibliothek wird erst beim Klick geladen) */
-export function PdfButton({ app, date, athlete, label, className = "btn print-hide" }: { app: AppState; date: string; athlete?: string; label?: string; className?: string }) {
+export function PdfButton({
+  app,
+  date,
+  athlete,
+  label,
+  development,
+  className = "btn print-hide",
+}: {
+  app: AppState;
+  date: string;
+  athlete?: string;
+  label?: string;
+  /** Entwicklungsbericht über alle Profiltests der Person statt Bericht zu einem Termin */
+  development?: boolean;
+  className?: string;
+}) {
   const [busy, setBusy] = useState(false);
   const run = async () => {
     setBusy(true);
     try {
       const pdf = await import("./testReportPdf");
       const ctx = reportContext(app);
-      if (athlete) {
+      if (athlete && development) {
+        const r = developmentReport(app, athlete);
+        if (!r) throw new Error("Für diese Person gibt es noch keinen Profiltest.");
+        (await pdf.developmentPdf(r, ctx)).save(pdf.developmentPdfName(r));
+      } else if (athlete) {
         const r = athleteReport(app, athlete, date);
         (await pdf.athletePdf(r, ctx)).save(pdf.athletePdfName(r));
       } else {
@@ -25,7 +44,7 @@ export function PdfButton({ app, date, athlete, label, className = "btn print-hi
     }
   };
   return (
-    <button className={className} onClick={run} disabled={busy || !date}>
+    <button className={className} onClick={run} disabled={busy || (!date && !development)}>
       {busy ? "PDF wird erstellt …" : (label ?? (athlete ? "PDF-Bericht" : "PDF-Bericht für alle"))}
     </button>
   );

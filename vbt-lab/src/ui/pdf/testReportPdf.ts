@@ -10,7 +10,7 @@
  */
 import type { jsPDF as JsPDF } from "jspdf";
 import { bandHalfWidth, fmt, fmtDate, isNum, niceStep, ticks, type FvProfile } from "../../engine";
-import type { AthleteReport, ExerciseReport, ReportContext } from "../reportData";
+import type { AthleteReport, ExerciseReport, HistoryPoint, ReportContext } from "../reportData";
 
 type Doc = JsPDF;
 type AutoTable = (doc: Doc, options: Record<string, unknown>) => void;
@@ -490,6 +490,8 @@ function overviewPage(w: Writer, r: AthleteReport, ctx: ReportContext, created: 
   }
   w.y += 2;
 
+  developmentSummary(w, r);
+
   // Testablauf und Methode
   w.section("Testablauf und Auswertung");
   w.font(7.8, "normal", COL.ink);
@@ -677,29 +679,445 @@ function exercisePage(w: Writer, r: AthleteReport, ex: ExerciseReport, ctx: Repo
     w.y += 2;
   }
 
-  // Verlauf
-  if (ex.history.length > 1) {
-    w.section("Verlauf der Profiltests");
-    const rows = [...ex.history].reverse();
-    w.y = w.table({
-      head: ["Testtermin", "1RM [kg]", "90 %", "Diff. zum Vortest", "V0 [m/s]", "Pmax [W]", "F0 [N]"],
-      body: rows.map((h, i) => {
-        const before = rows[i + 1];
-        const d = h.e1rm && before?.e1rm ? ((h.e1rm - before.e1rm) / before.e1rm) * 100 : null;
-        return [
-          fmtDate(h.date) + (h.date === ex.date ? " (dieser Test)" : ""),
-          f(h.e1rm),
-          h.lo != null ? `${f(h.lo, 0)}–${f(h.hi, 0)}` : "–",
-          d != null ? `${signed(d)} %` : "–",
-          f(h.v0, 2),
-          f(h.pmax, 0),
-          f(h.f0, 0),
-        ];
-      }),
-      cols: Object.fromEntries([1, 2, 3, 4, 5, 6].map((i) => [i, { halign: "right" }])),
-      fontSize: 7.5,
-    });
+}
+
+/* ------------------------------------------------------------------ Entwicklung */
+
+const dShort = (d: string) => `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(2, 4)}`;
+const dayNo = (d: string) => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) / 864e5;
+const pctCh = (a: number | null, b: number | null) => (a != null && b != null && b !== 0 ? ((a - b) / Math.abs(b)) * 100 : null);
+/** Farbe von hell (alt) nach kräftig (neu) */
+function shade(i: number, n: number) {
+  const t = n <= 1 ? 1 : i / (n - 1);
+  const from = [0xc3, 0xcf, 0xe2];
+  const to = [0x1d, 0x5d, 0xb8];
+  return "#" + from.map((c, k) => Math.round(c + (to[k] - c) * t).toString(16).padStart(2, "0")).join("");
+}
+
+interface TrendPoint {
+  date: string;
+  y: number | null;
+  lo?: number | null;
+  hi?: number | null;
+  /** zweiter Wert, z. B. gemessenes Maximum */
+  y2?: number | null;
+}
+
+/** Verlauf eines Kennwerts über die Zeit (Datum proportional auf der x-Achse) */
+function trendChart(
+  w: Writer,
+  pts: TrendPoint[],
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  opt: { title: string; unit: string; d: number; color?: string; y2Label?: string; labels?: boolean },
+) {
+  const { doc } = w;
+  const color = opt.color ?? COL.blue;
+  const m = { l: 11, r: 4, t: 7, b: 8 };
+  const X0 = x + m.l;
+  const X1 = x + width - m.r;
+  const Y0 = y + height - m.b;
+  const Y1 = y + m.t;
+  // Titel
+  w.font(8, "bold", COL.ink);
+  w.text(opt.title, x, y + 3);
+  if (opt.unit) {
+    const tw = doc.getTextWidth(pdfText(opt.title));
+    w.font(7, "normal", COL.muted);
+    w.text(`[${opt.unit}]`, x + tw + 1.2, y + 3);
   }
+  const vals = pts.flatMap((p) => [p.y, p.lo, p.hi, p.y2]).filter((v): v is number => v != null && isFinite(v));
+  if (!vals.length) {
+    w.font(7, "normal", COL.muted);
+    w.text("keine Werte", x + width / 2, y + height / 2, { align: "center" });
+    return;
+  }
+  let lo = Math.min(...vals);
+  let hi = Math.max(...vals);
+  const mid = (lo + hi) / 2;
+  // kleine Schwankungen nicht übertreiben: mindestens ±4 % des Mittelwerts zeigen
+  const minSpan = Math.max(Math.abs(mid) * 0.08, 10 ** -opt.d * 4);
+  if (hi - lo < minSpan) {
+    lo = mid - minSpan / 2;
+    hi = mid + minSpan / 2;
+  }
+  const step = niceStep(hi - lo, 4);
+  const yMin = Math.floor((lo - (hi - lo) * 0.08) / step) * step;
+  const yMax = Math.ceil((hi + (hi - lo) * 0.15) / step) * step;
+  const t0 = dayNo(pts[0].date);
+  const t1 = dayNo(pts[pts.length - 1].date);
+  const pad = Math.max(3, (t1 - t0) * 0.06);
+  const sx = (d: string) => (t1 === t0 ? (X0 + X1) / 2 : X0 + ((dayNo(d) - t0 + pad) / (t1 - t0 + 2 * pad)) * (X1 - X0));
+  const sy = (v: number) => Y0 - ((v - yMin) / (yMax - yMin)) * (Y0 - Y1);
+  // Raster
+  doc.setLineWidth(0.1);
+  doc.setDrawColor(COL.rule);
+  doc.setLineDashPattern([0.6, 0.8], 0);
+  w.font(6, "normal", COL.muted);
+  const stepD = Math.abs(step - Math.round(step)) < 1e-9 ? 0 : Math.abs(step * 10 - Math.round(step * 10)) < 1e-9 ? 1 : 2;
+  for (const t of ticks(yMin, yMax, step)) {
+    doc.line(X0, sy(t), X1, sy(t));
+    w.text(f(t, stepD), X0 - 1, sy(t) + 0.9, { align: "right" });
+  }
+  doc.setLineDashPattern([], 0);
+  doc.setDrawColor(COL.ink);
+  doc.setLineWidth(0.25);
+  doc.line(X0, Y0, X1, Y0);
+  // Datumsbeschriftung, bei Platzmangel ausdünnen
+  // vom neuesten Test aus beschriften, damit der letzte Termin immer lesbar ist
+  let lastX = 1e9;
+  w.font(5.8, "normal", COL.muted);
+  for (let i = pts.length - 1; i >= 0; i--) {
+    const px = sx(pts[i].date);
+    if (lastX - px < 11.5) continue;
+    w.text(dShort(pts[i].date), px, Y0 + 3.2, { align: "center" });
+    lastX = px;
+  }
+  // Unsicherheit als Fehlerbalken
+  doc.setDrawColor(color);
+  doc.setLineWidth(0.25);
+  for (const p of pts)
+    if (p.lo != null && p.hi != null) {
+      const px = sx(p.date);
+      doc.line(px, sy(p.lo), px, sy(p.hi));
+      doc.line(px - 0.8, sy(p.lo), px + 0.8, sy(p.lo));
+      doc.line(px - 0.8, sy(p.hi), px + 0.8, sy(p.hi));
+    }
+  // Linie
+  const ok = pts.filter((p) => p.y != null);
+  doc.setLineWidth(0.5);
+  for (let i = 1; i < ok.length; i++) doc.line(sx(ok[i - 1].date), sy(ok[i - 1].y!), sx(ok[i].date), sy(ok[i].y!));
+  // zweiter Wert (Ringe)
+  doc.setDrawColor(COL.ink);
+  doc.setLineWidth(0.3);
+  for (const p of pts) if (p.y2 != null) doc.circle(sx(p.date), sy(p.y2), 1.1, "S");
+  // Punkte und Werte
+  const showLabels = opt.labels !== false && ok.length <= 10;
+  ok.forEach((p, i) => {
+    const px = sx(p.date);
+    doc.setFillColor(i === ok.length - 1 ? color : COL.white);
+    doc.setDrawColor(color);
+    doc.setLineWidth(0.4);
+    doc.circle(px, sy(p.y!), 1.1, "FD");
+    if (showLabels) {
+      w.font(6.2, i === ok.length - 1 ? "bold" : "normal", COL.ink);
+      const top = p.hi != null ? Math.min(sy(p.hi), sy(p.y!)) : sy(p.y!);
+      w.text(f(p.y, opt.d), px, top - 1.6, { align: "center" });
+    }
+  });
+  if (opt.y2Label && pts.some((p) => p.y2 != null)) {
+    w.font(6, "normal", COL.muted);
+    const lx = X1 - doc.getTextWidth(pdfText(opt.y2Label));
+    doc.setDrawColor(COL.ink);
+    doc.setLineWidth(0.3);
+    doc.circle(lx - 2, y + 2.3, 1, "S");
+    w.text(opt.y2Label, lx, y + 3);
+  }
+}
+
+/** alle Profilgeraden übereinander */
+function overlayChart(w: Writer, hist: HistoryPoint[], metric: keyof typeof METRIC, x: number, y: number, width: number, height: number) {
+  const { doc } = w;
+  const m = { l: 11, r: 3, t: 7, b: 9 };
+  const X0 = x + m.l;
+  const X1 = x + width - m.r;
+  const Y0 = y + height - m.b;
+  const Y1 = y + m.t;
+  const ok = hist.filter((h) => h.a != null && h.b != null && h.minL != null);
+  w.font(8, "bold", COL.ink);
+  w.text("Profilgeraden aller Tests", x, y + 3);
+  if (!ok.length) return;
+  const xMax = Math.max(...ok.map((h) => h.e1rm ?? h.maxL ?? 0));
+  const xr = axisRange(xMax * 1.05, 5);
+  const vr = axisRange(Math.max(...ok.map((h) => h.a!)) * 1.05, 5);
+  const sx = (L: number) => X0 + (L / xr.top) * (X1 - X0);
+  const sy = (v: number) => Y0 - (v / vr.top) * (Y0 - Y1);
+  doc.setLineWidth(0.1);
+  doc.setDrawColor(COL.rule);
+  doc.setLineDashPattern([0.6, 0.8], 0);
+  for (const t of ticks(0, vr.top, vr.step)) doc.line(X0, sy(t), X1, sy(t));
+  doc.setLineDashPattern([], 0);
+  doc.setDrawColor(COL.ink);
+  doc.setLineWidth(0.25);
+  doc.line(X0, Y0, X1, Y0);
+  w.font(6, "normal", COL.muted);
+  for (const t of ticks(0, vr.top, vr.step)) w.text(f(t, vr.step < 0.1 ? 2 : 1), X0 - 1, sy(t) + 0.9, { align: "right" });
+  for (const t of ticks(0, xr.top, xr.step)) w.text(f(t, 0), sx(t), Y0 + 3.2, { align: "center" });
+  w.text(`Last [kg] · ${METRIC[metric]} [m/s]`, (X0 + X1) / 2, y + height - 1, { align: "center" });
+  ok.forEach((h, i) => {
+    const last = i === ok.length - 1;
+    const L0 = Math.max(0, h.minL! * 0.6);
+    const L1 = Math.min(xr.top, h.e1rm ?? h.maxL!);
+    const v = (L: number) => h.a! + h.b! * L;
+    doc.setDrawColor(shade(i, ok.length));
+    doc.setLineWidth(last ? 0.7 : 0.35);
+    doc.line(sx(L0), sy(Math.min(vr.top, v(L0))), sx(L1), sy(Math.max(0, v(L1))));
+    if (h.e1rm && h.mvt != null && h.e1rm <= xr.top) {
+      doc.setFillColor(shade(i, ok.length));
+      doc.circle(sx(h.e1rm), sy(h.mvt), last ? 1.1 : 0.8, "F");
+    }
+  });
+  // Legende
+  let ly = Y1 + 1;
+  w.font(6, "normal", COL.muted);
+  const shown = ok.length > 6 ? [...ok.slice(0, 2), ...ok.slice(-4)] : ok;
+  for (const h of shown) {
+    const i = ok.indexOf(h);
+    doc.setDrawColor(shade(i, ok.length));
+    doc.setLineWidth(i === ok.length - 1 ? 0.7 : 0.35);
+    doc.line(X1 - 16, ly, X1 - 12.5, ly);
+    w.text(dShort(h.date), X1 - 11.5, ly + 0.9);
+    ly += 3.1;
+  }
+}
+
+/** lineare Veränderung pro 4 Wochen (Regression über die Tage) */
+function trendPer4Weeks(hist: HistoryPoint[]) {
+  const pts = hist.filter((h) => h.e1rm != null).map((h) => [dayNo(h.date), h.e1rm!] as const);
+  if (pts.length < 3) return null;
+  const mx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
+  const my = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+  const sxx = pts.reduce((s, p) => s + (p[0] - mx) ** 2, 0);
+  if (sxx === 0) return null;
+  return (pts.reduce((s, p) => s + (p[0] - mx) * (p[1] - my), 0) / sxx) * 28;
+}
+
+/** Einordnung in Worten */
+function developmentText(ex: ExerciseReport): string[] {
+  const h = ex.history;
+  const first = h[0];
+  const last = h[h.length - 1];
+  const out: string[] = [];
+  const weeks = Math.round((dayNo(last.date) - dayNo(first.date)) / 7);
+  if (first.e1rm && last.e1rm) {
+    const d = last.e1rm - first.e1rm;
+    const clear = h.filter((x) => x.change?.clear).length;
+    const comparisons = h.filter((x) => x.change).length;
+    out.push(
+      `1RM in ${weeks} Wochen von ${f(first.e1rm)} auf ${f(last.e1rm)} kg (${signed(d)} kg, ${signed(pctCh(last.e1rm, first.e1rm)!)} %). ` +
+        (comparisons ? `${clear} von ${comparisons} Veränderungen von Test zu Test waren größer als die Messunsicherheit.` : ""),
+    );
+    const tr = trendPer4Weeks(h);
+    if (tr != null) out.push(`Mittlerer Trend über alle Tests: ${signed(tr)} kg je 4 Wochen.`);
+  }
+  if (!h.some((x) => x.e1rm != null))
+    out.push(
+      `Für diese Übung wird kein 1RM geschätzt (keine Geschwindigkeit bei 1RM hinterlegt). Die Entwicklung zeigt sich an der Geschwindigkeit bei gleicher Last, an V0, Pmax und F0. Schwerste Last von ${f(first.top?.load ?? first.maxL)} auf ${f(last.top?.load ?? last.maxL)} kg.`,
+    );
+  const dv0 = pctCh(last.v0, first.v0);
+  const dl0 = pctCh(last.l0, first.l0);
+  if (dv0 != null && dl0 != null) {
+    const up = (x: number) => x > 3;
+    const down = (x: number) => x < -3;
+    let shape: string;
+    if (up(dv0) && up(dl0)) shape = "Die Profilgerade liegt insgesamt höher: schneller bei leichten und bei schweren Lasten.";
+    else if (down(dv0) && down(dl0)) shape = "Die Profilgerade liegt insgesamt tiefer: langsamer bei leichten und bei schweren Lasten.";
+    else if (up(dv0) && !up(dl0)) shape = "Das Profil ist steiler geworden: schneller bei leichten Lasten, bei schweren kaum verändert. Die Entwicklung geht in Richtung Schnelligkeit.";
+    else if (!up(dv0) && up(dl0)) shape = "Das Profil ist flacher geworden: Zugewinn bei schweren Lasten, bei leichten kaum verändert. Die Entwicklung geht in Richtung Maximalkraft.";
+    else if (down(dv0)) shape = "Das Profil ist flacher geworden: langsamer bei leichten Lasten.";
+    else if (down(dl0)) shape = "Das Profil ist steiler geworden: weniger Last bei v = 0.";
+    else shape = "Die Form des Profils ist weitgehend unverändert (V0 und L0 jeweils innerhalb ±3 %).";
+    out.push(`${shape} V0 ${signed(dv0)} %, L0 ${signed(dl0)} %.`);
+  }
+  if (first.pmax != null && last.pmax != null)
+    out.push(`Pmax von ${f(first.pmax, 0)} auf ${f(last.pmax, 0)} W (${signed(pctCh(last.pmax, first.pmax)!)} %).`);
+  if (first.bw && last.bw && Math.abs(last.bw - first.bw) >= 1)
+    out.push(`Körpergewicht von ${f(first.bw)} auf ${f(last.bw)} kg; 1RM pro kg von ${f(first.e1rm ? first.e1rm / first.bw : null, 2)} auf ${f(last.e1rm ? last.e1rm / last.bw : null, 2)}.`);
+  const mvts = new Set(h.map((x) => x.mvt));
+  if (mvts.size === 1 && last.mvt != null) out.push(`Alle Tests sind mit derselben Geschwindigkeit bei 1RM (${f(last.mvt, 2)} m/s) und denselben Einstellungen berechnet und damit direkt vergleichbar.`);
+  return out;
+}
+
+/** Entwicklungsseite einer Übung */
+function developmentPage(w: Writer, ex: ExerciseReport) {
+  const { doc } = w;
+  const h = ex.history;
+  w.newPage();
+  const first = h[0];
+  const last = h[h.length - 1];
+  w.font(16, "bold", COL.ink);
+  w.text(`Entwicklung ${ex.exercise}`, PAGE.m, w.y + 5);
+  const tw = doc.getTextWidth(pdfText(`Entwicklung ${ex.exercise}`));
+  w.font(9, "normal", COL.muted);
+  w.text(`${fmtDate(first.date)} – ${fmtDate(last.date)}  ·  ${h.length} Profiltests`, PAGE.m + tw + 4, w.y + 5);
+  w.y += 10;
+
+  // Kennwerte: erster gegen letzten Test
+  const kw = (CONTENT_W - 5 * 2) / 6;
+  const ky = w.y;
+  const tile = (i: number, label: string, a: number | null, b: number | null, d: number, unit: string, pctToo = true) => {
+    const diff = a != null && b != null ? b - a : null;
+    const pc = pctCh(b, a);
+    w.kpi(
+      PAGE.m + i * (kw + 2),
+      ky,
+      kw,
+      label,
+      diff != null ? signed(diff, d) : "–",
+      unit,
+      diff != null ? `${f(a, d)} -> ${f(b, d)}${pctToo && pc != null ? ` (${signed(pc)} %)` : ""}` : "nicht in beiden Tests",
+      diff == null ? COL.ink : diff > 0 ? COL.green : diff < 0 ? COL.red : COL.ink,
+    );
+  };
+  tile(0, "1RM", first.e1rm, last.e1rm, 1, "kg");
+  tile(1, "1RM pro kg KG", first.e1rm && first.bw ? first.e1rm / first.bw : null, last.e1rm && last.bw ? last.e1rm / last.bw : null, 2, "", true);
+  const tr = trendPer4Weeks(h);
+  w.kpi(PAGE.m + 2 * (kw + 2), ky, kw, "Trend 1RM", tr != null ? signed(tr) : "–", "kg/4 Wo.", tr != null ? `Regression über ${h.filter((x) => x.e1rm).length} Tests` : "ab 3 Tests", tr == null ? COL.ink : tr > 0 ? COL.green : COL.red);
+  tile(3, "V0", first.v0, last.v0, 2, "m/s");
+  tile(4, "Pmax", first.pmax, last.pmax, 0, "W");
+  tile(5, "F0 (Kraft-Geschw.)", first.f0, last.f0, 0, "N");
+  w.y = ky + 23;
+
+  // Einordnung
+  w.section("Einordnung");
+  for (const t of developmentText(ex)) {
+    w.need(5);
+    doc.setFillColor(COL.blue);
+    doc.circle(PAGE.m + 1, w.y - 1, 0.6, "F");
+    w.font(8, "normal", COL.ink);
+    w.y = w.para(t, PAGE.m + 3.5, w.y, CONTENT_W - 3.5, 3.7) + 1.2;
+  }
+  w.y += 2;
+
+  // 1RM-Verlauf (ohne 1RM-Schätzung: schwerste Last)
+  w.need(60);
+  const hasRm = h.some((x) => x.e1rm != null);
+  trendChart(
+    w,
+    hasRm
+      ? h.map((x) => ({ date: x.date, y: x.e1rm, lo: x.lo, hi: x.hi, y2: x.top?.single ? x.top.load : null }))
+      : h.map((x) => ({ date: x.date, y: x.top?.load ?? x.maxL })),
+    PAGE.m,
+    w.y,
+    CONTENT_W,
+    56,
+    hasRm
+      ? { title: "Geschätztes 1RM mit 90-%-Bereich", unit: "kg", d: 1, y2Label: "gemessenes Maximum" }
+      : { title: "Schwerste Last im Test (keine 1RM-Schätzung für diese Übung)", unit: "kg", d: 1 },
+  );
+  w.y += 59;
+
+  // Profilgeraden | Geschwindigkeit bei festen Lasten
+  const colW = (CONTENT_W - 6) / 2;
+  w.need(52);
+  const rowY = w.y;
+  overlayChart(w, h, ex.settings.metric, PAGE.m, rowY, colW, 50);
+  const rx = PAGE.m + colW + 6;
+  w.font(8, "bold", COL.ink);
+  w.text("Geschwindigkeit bei gleicher Last", rx, rowY + 3);
+  const base = first.e1rm ?? last.e1rm ?? first.maxL;
+  const shares = first.e1rm ?? last.e1rm ? [0.5, 0.7, 0.9] : [0.5, 0.75, 1];
+  let rightEnd = rowY + 8;
+  if (base) {
+    const loads = [...new Set(shares.map((p) => Math.round((base * p) / 5) * 5))];
+    const shown = h.length > 8 ? [...h.slice(0, 2), ...h.slice(-6)] : h;
+    rightEnd = w.table({
+      head: ["Test", ...loads.map((L) => `${f(L, 0)} kg`)],
+      body: shown.map((x) => [
+        dShort(x.date),
+        ...loads.map((L) => {
+          if (x.a == null || x.b == null) return "–";
+          const v = x.a + x.b * L;
+          const inRange = x.minL != null && x.maxL != null && L >= x.minL * 0.9 && L <= x.maxL * 1.05;
+          return inRange ? f(v, 2) : `(${f(v, 2)})`;
+        }),
+      ]),
+      x: rx,
+      width: colW,
+      startY: rowY + 6,
+      cols: Object.fromEntries(loads.map((_, i) => [i + 1, { halign: "right" }])),
+      fontSize: 7.2,
+      pad: 0.7,
+    });
+    w.font(5.8, "normal", COL.muted);
+    w.para(
+      `m/s laut Profilgerade bei ca. ${hasRm ? "50/70/90 % des 1RM" : "50/75/100 % der schwersten Last"} aus dem ersten Test. Höhere Werte bei gleicher Last zeigen Fortschritt auch ohne Maximaltest. In Klammern: außerhalb der gemessenen Lasten.`,
+      rx,
+      rightEnd + 2.6,
+      colW,
+      2.5,
+    );
+    rightEnd += 10;
+  }
+  w.y = Math.max(rowY + 52, rightEnd) + 2;
+
+  // kleine Verläufe
+  w.need(40);
+  const sw = (CONTENT_W - 2 * 5) / 3;
+  const sy0 = w.y;
+  trendChart(w, h.map((x) => ({ date: x.date, y: x.v0 })), PAGE.m, sy0, sw, 36, { title: "V0", unit: "m/s", d: 2, color: COL.blue });
+  trendChart(w, h.map((x) => ({ date: x.date, y: x.pmax })), PAGE.m + sw + 5, sy0, sw, 36, { title: "Pmax", unit: "W", d: 0, color: COL.green });
+  trendChart(
+    w,
+    h.map((x) => ({ date: x.date, y: x.f0 != null && x.bw ? x.f0 / x.bw : null })),
+    PAGE.m + 2 * (sw + 5),
+    sy0,
+    sw,
+    36,
+    { title: "F0 relativ", unit: "N/kg", d: 1, color: COL.red },
+  );
+  w.y = sy0 + 39;
+
+  // Tabelle
+  w.section("Alle Profiltests im Vergleich");
+  w.y = w.table({
+    head: ["Testtermin", "KG", "1RM", "90 %", "gemessen", "1RM/KG", "Diff. Vortest", "V0", "L0", "Pmax", "W/kg", "F0/kg", "R²"],
+    body: [...h].reverse().map((x) => [
+      fmtDate(x.date),
+      f(x.bw),
+      f(x.e1rm),
+      x.lo != null ? `${f(x.lo, 0)}–${f(x.hi, 0)}` : "–",
+      x.top?.single ? f(x.top.load) : "–",
+      x.e1rm && x.bw ? f(x.e1rm / x.bw, 2) : "–",
+      x.change ? `${signed(x.change.pct)} %${x.change.clear ? " *" : ""}` : "–",
+      f(x.v0, 2),
+      f(x.l0, 0),
+      f(x.pmax, 0),
+      x.pmax != null && x.bw ? f(x.pmax / x.bw, 1) : "–",
+      x.f0 != null && x.bw ? f(x.f0 / x.bw, 1) : "–",
+      f(x.r2, 2),
+    ]),
+    cols: { 0: { fontStyle: "bold" }, 2: { fontStyle: "bold", halign: "right" }, ...Object.fromEntries([1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((i) => [i, { halign: "right" }])) },
+    fontSize: 7.2,
+    pad: 0.8,
+  });
+  w.font(6, "normal", COL.muted);
+  w.text("Einheiten: KG, 1RM, gemessen, L0 in kg; V0 in m/s; Pmax in W; F0 in N/kg.  * größer als die Messunsicherheit beider Tests (90 %).", PAGE.m, w.y + 3);
+  w.y += 6;
+}
+
+/** Übersicht der Entwicklung über alle Übungen (für die erste Seite) */
+function developmentSummary(w: Writer, r: AthleteReport) {
+  const rows = r.exercises.filter((ex) => ex.history.length > 1);
+  if (!rows.length) return;
+  w.section("Entwicklung seit dem ersten Profiltest");
+  w.y = w.table({
+    head: ["Übung", "Tests", "erster Test", "1RM damals", "1RM jetzt", "Diff. [kg]", "Diff. [%]", "Trend [kg/4 Wo.]", "V0", "Pmax"],
+    body: rows.map((ex) => {
+      const a = ex.history[0];
+      const b = ex.history[ex.history.length - 1];
+      const tr = trendPer4Weeks(ex.history);
+      const pv = pctCh(b.v0, a.v0);
+      const pp = pctCh(b.pmax, a.pmax);
+      return [
+        ex.exercise,
+        String(ex.history.length),
+        fmtDate(a.date),
+        f(a.e1rm),
+        f(b.e1rm),
+        a.e1rm && b.e1rm ? signed(b.e1rm - a.e1rm) : "–",
+        a.e1rm && b.e1rm ? `${signed(pctCh(b.e1rm, a.e1rm)!)} %` : "–",
+        tr != null ? signed(tr) : "–",
+        pv != null ? `${signed(pv)} %` : "–",
+        pp != null ? `${signed(pp)} %` : "–",
+      ];
+    }),
+    cols: { 0: { fontStyle: "bold", cellWidth: 34 }, 4: { fontStyle: "bold", halign: "right" }, ...Object.fromEntries([1, 3, 5, 6, 7, 8, 9].map((i) => [i, { halign: "right" }])) },
+    fontSize: 7.8,
+  });
+  w.y += 4;
 }
 
 function teamCover(w: Writer, date: string, reports: AthleteReport[], ctx: ReportContext, created: string) {
@@ -781,6 +1199,7 @@ export async function athletePdf(r: AthleteReport, ctx: ReportContext): Promise<
   doc.setProperties({ title: pdfText(`Profiltest ${r.athlete} ${fmtDate(r.date)}`), creator: "Force-Velocity-Lab" });
   const w = new Writer(doc, autoTable, `${r.athlete}  ·  Profiltest ${fmtDate(r.date)}`);
   overviewPage(w, r, ctx, today());
+  for (const ex of r.exercises) if (ex.history.length > 1) developmentPage(w, ex);
   for (const ex of r.exercises) exercisePage(w, r, ex, ctx);
   footers(doc, `Force-Velocity-Lab  ·  ${r.athlete}  ·  ${fmtDate(r.date)}`);
   return doc;
@@ -796,6 +1215,7 @@ export async function teamPdf(date: string, reports: AthleteReport[], ctx: Repor
     doc.addPage();
     const w = new Writer(doc, autoTable, `${r.athlete}  ·  Profiltest ${fmtDate(r.date)}`);
     overviewPage(w, r, ctx, today());
+    for (const ex of r.exercises) if (ex.history.length > 1) developmentPage(w, ex);
     for (const ex of r.exercises) exercisePage(w, r, ex, ctx);
   }
   footers(doc, `Force-Velocity-Lab  ·  Profiltest ${fmtDate(date)}`);
@@ -804,3 +1224,76 @@ export async function teamPdf(date: string, reports: AthleteReport[], ctx: Repor
 
 export const athletePdfName = (r: AthleteReport) => `Profiltest_${safe(r.athlete)}_${r.date}.pdf`;
 export const teamPdfName = (date: string) => `Profiltest_Team_${date}.pdf`;
+
+/** Entwicklungsbericht: alle Profiltests einer Person über alle Übungen */
+export async function developmentPdf(r: AthleteReport, ctx: ReportContext): Promise<Doc> {
+  const { jsPDF, autoTable } = await load();
+  const doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
+  doc.setProperties({ title: pdfText(`Entwicklungsbericht ${r.athlete}`), creator: "Force-Velocity-Lab" });
+  const w = new Writer(doc, autoTable, `${r.athlete}  ·  Entwicklungsbericht`);
+  const all = r.exercises.flatMap((e) => e.history.map((h) => h.date)).sort();
+  doc.setFillColor(COL.ink);
+  doc.rect(0, 0, PAGE.w, 26, "F");
+  w.font(7.5, "bold", "#B9C3D6");
+  w.text("ENTWICKLUNGSBERICHT", PAGE.m, 9);
+  w.font(15, "bold", COL.white);
+  w.text("Profiltests im Vergleich", PAGE.m, 17);
+  w.font(9, "normal", "#DCE3EE");
+  w.text(`${fmtDate(all[0])} – ${fmtDate(all[all.length - 1])}`, PAGE.w - PAGE.m, 17, { align: "right" });
+  w.y = 36;
+  w.font(20, "bold", COL.ink);
+  w.text(r.athlete, PAGE.m, w.y);
+  w.font(8.5, "normal", COL.muted);
+  w.text(
+    [
+      r.bw ? `Körpergewicht zuletzt ${f(r.bw)} kg` : "Körpergewicht nicht erfasst",
+      `${new Set(all).size} Testtermine`,
+      `erstellt am ${today()}${ctx.author ? ` von ${ctx.author}` : ""}`,
+    ].join("  ·  "),
+    PAGE.m,
+    w.y + 6,
+  );
+  w.y += 13;
+  developmentSummary(w, r);
+  const single = r.exercises.filter((e) => e.history.length === 1);
+  w.section("Letzter Test je Übung");
+  w.y = w.table({
+    head: ["Übung", "letzter Test", "Tests", "1RM [kg]", "90 %", "gemessen", "1RM/KG", "V0 [m/s]", "Pmax [W]", "F0 [N/kg]"],
+    body: r.exercises.map((ex) => {
+      const h = ex.history[ex.history.length - 1];
+      return [
+        ex.exercise,
+        fmtDate(ex.date),
+        String(ex.history.length),
+        f(h.e1rm),
+        h.lo != null ? `${f(h.lo, 0)}–${f(h.hi, 0)}` : "–",
+        h.top?.single ? f(h.top.load) : "–",
+        h.e1rm && h.bw ? f(h.e1rm / h.bw, 2) : "–",
+        f(h.v0, 2),
+        f(h.pmax, 0),
+        h.f0 != null && h.bw ? f(h.f0 / h.bw, 1) : "–",
+      ];
+    }),
+    cols: { 0: { fontStyle: "bold", cellWidth: 34 }, 3: { fontStyle: "bold", halign: "right" }, ...Object.fromEntries([2, 4, 5, 6, 7, 8, 9].map((i) => [i, { halign: "right" }])) },
+    fontSize: 7.8,
+  });
+  w.y += 4;
+  if (single.length) {
+    w.font(7.5, "normal", COL.muted);
+    w.y = w.para(`Nur ein Profiltest bisher (noch kein Verlauf): ${single.map((e) => e.exercise).join(", ")}.`, PAGE.m, w.y, CONTENT_W, 3.6) + 2;
+  }
+  w.section("So ist der Bericht zu lesen");
+  w.font(7.6, "normal", COL.ink);
+  for (const t of [
+    "Alle Tests werden mit den aktuellen Einstellungen neu berechnet (Geschwindigkeit bei 1RM, Wegfilter, ausgeschlossene Sätze, Art der Profilgeraden). Unterschiede zwischen den Tests sind damit echte Veränderungen der Messwerte und keine Folge geänderter Einstellungen.",
+    "Eine Veränderung gilt als deutlich (*), wenn sie größer ist als die gemeinsame Messunsicherheit beider Tests (90 %). Kleinere Veränderungen können auch Tagesform oder Messrauschen sein.",
+    "V0 ist die Geschwindigkeit der Profilgeraden bei Last 0, L0 die Last bei Geschwindigkeit 0. Steigt V0 stärker als L0, verschiebt sich das Profil in Richtung Schnelligkeit; steigt L0 stärker, in Richtung Maximalkraft.",
+    "Die Geschwindigkeit bei gleicher Last zeigt Fortschritt auch dann, wenn nicht bis zum Maximum getestet wurde.",
+  ])
+    w.y = w.para(t, PAGE.m, w.y, CONTENT_W, 3.5) + 1.6;
+  for (const ex of r.exercises) if (ex.history.length > 1) developmentPage(w, ex);
+  footers(doc, `Force-Velocity-Lab  ·  ${r.athlete}  ·  Entwicklungsbericht`);
+  return doc;
+}
+
+export const developmentPdfName = (r: AthleteReport) => `Entwicklung_${safe(r.athlete)}_${r.date}.pdf`;
