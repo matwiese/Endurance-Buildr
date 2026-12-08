@@ -155,7 +155,8 @@ GymAware Cloud API ──► Sync-Worker (Token serverseitig, inkrementell)
 >
 > **Entscheidungen (08.12.2026):** Mean Velocity bleibt Standard; Geschwindigkeit bei 1RM pro Person und Übung individuell einstellbar · Betrieb auf einem Server in der Firma für mehrere Coaches mit zentraler Datenbank (SQLite-Datei auf dem Server).
 >
-> **Status:** Phase 1, GymAware-Abgleich, Stufentest-Erkennung, individuelle Geschwindigkeit bei 1RM und zentrale Datenbank umgesetzt in `vbt-lab/` (siehe README dort).
+> **Status (08.12.2026):** Umgesetzt in `vbt-lab/` (siehe README dort): Phase 1, GymAware-Abgleich, Stufentest-Erkennung, individuelle Geschwindigkeit bei 1RM, zentrale Datenbank, LVP 2.0 (robuste Gerade, Genauigkeit, Tagesform, deutliche Veränderungen), Rep Builder (STMr-Modelle, Velocity-Brücke, Blöcke, Team), Kraft-Geschwindigkeits-Profil für Hantelübungen, Profilblatt und Bericht zur Trainingseinheit.
+> Offen: Abschluss Server-Betrieb (gemeinsam mit dem Team), Bayes-Pooling über mehrere Termine, individuelle Reps-Max-Parameter aus Sätzen bis zum Versagen, RPE-Erfassung durch Athlet:innen, Live-Ampel während der Einheit, Offline-PWA.
 
 Aufwand in Personentagen (PT) für 1 Entwickler:in mit Sportwissenschafts-Rückkopplung. Jede Phase endet mit einer nutzbaren Version.
 

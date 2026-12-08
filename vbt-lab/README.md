@@ -18,6 +18,14 @@ mit 1RM-Schätzung inkl. 90-%-Intervall. Nachfolger der Einzeldatei-App „VBT-P
   mit Übernahme der gemessenen Geschwindigkeit am Maximum oder des Mittels aus mehreren Tests
 - **Zentrale Datenbank für mehrere Coaches** (SQLite, eine Datei auf dem Server), Benutzer mit Passwort,
   tägliche Sicherung; Änderungen sehen alle Coaches nach spätestens 15 Sekunden
+- **LVP 2.0:** wahlweise robuste Gerade (Huber), Genauigkeit der Schätzung gegen das gemessene Maximum
+  (pro Person und je Übung), Tagesform aus den Sätzen eines Trainingstags, deutliche Veränderungen im Verlauf
+- **Rep Builder** nach Mladen Jovanović (STMr): Reps-Max-Modelle, RIR/RPE, % 1RM oder Zielgeschwindigkeit,
+  erwartete Geschwindigkeit der ersten und letzten Wiederholung, Velocity-Loss-Grenze, Blöcke über mehrere
+  Wochen mit vier Anpassungsmethoden, für eine Person oder das ganze Team, CSV und Druck
+- **Kraft-Geschwindigkeits-Profil** für Hantelübungen: F0, V0, Pmax, S_FV (mit Mean Force aus GymAware)
+- **Berichte:** Profilblatt je Person (alle Übungen, Rang im Team) und Bericht zur Trainingseinheit
+  (Volumen, Velocity-Loss, Tagesform), druckbar bzw. als PDF
 - Import mehrerer CSV-Dateien, Team-Export als CSV (Excel-tauglich), Druckansicht, Verlauf
 
 ## Betriebsarten
@@ -139,7 +147,8 @@ npm test        # Rechenkern, Abgleich, Datenbank
 ## Struktur
 
 ```
-src/engine/   Rechenkern (rein funktional, ohne UI): CSV, GymAware, Übungskatalog, Statistik, Profil, Tests
-src/ui/       Ansichten (Athlet:in, Vergleich, Team, Daten), Diagramm, Speicher, Server-Abgleich
+src/engine/   Rechenkern (rein funktional, ohne UI): CSV, GymAware, Übungskatalog, Statistik, Profil,
+              Stufentests, LVP 2.0 (lvp.ts), Rep Builder (repbuilder.ts), Kraft-Geschwindigkeit (fv.ts)
+src/ui/       Ansichten (Athlet:in, Vergleich, Team, Rep Builder, Berichte, Daten), Diagramm, Speicher, Server-Abgleich
 server/       Server ohne Abhängigkeiten: Auslieferung, GymAware-Proxy, Datenbank, Benutzer
 ```

@@ -4,15 +4,17 @@ import { AthleteView } from "./ui/AthleteView";
 import { CompareView } from "./ui/CompareView";
 import { DataView } from "./ui/DataView";
 import { RepBuilderView } from "./ui/RepBuilderView";
+import { ReportsView } from "./ui/ReportsView";
 import { resolveSlot, useAppState, type Slot } from "./ui/store";
 import { TeamView } from "./ui/TeamView";
 
-type Tab = "athlete" | "compare" | "team" | "builder" | "data";
+type Tab = "athlete" | "compare" | "team" | "builder" | "reports" | "data";
 const TABS: [Tab, string][] = [
   ["athlete", "Athlet:in"],
   ["compare", "Vergleich"],
   ["team", "Team"],
   ["builder", "Rep Builder"],
+  ["reports", "Berichte"],
   ["data", "Daten"],
 ];
 
@@ -90,7 +92,7 @@ export default function App() {
           ))}
         </nav>
       </header>
-      {effectiveTab !== "data" && !visible && (
+      {effectiveTab !== "data" && effectiveTab !== "reports" && !visible && (
         <div className="page narrow">
           <section className="panel">
             <h2>Nichts anzuzeigen</h2>
@@ -118,6 +120,7 @@ export default function App() {
       {visible && effectiveTab === "compare" && <CompareView app={app} openAthlete={openAthlete} />}
       {visible && effectiveTab === "team" && <TeamView app={app} openAthlete={openAthlete} />}
       {visible && effectiveTab === "builder" && <RepBuilderView app={app} />}
+      {hasData && effectiveTab === "reports" && <ReportsView app={app} />}
       {effectiveTab === "data" && <DataView app={app} />}
     </div>
   );

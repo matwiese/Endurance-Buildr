@@ -407,6 +407,13 @@ export function useAppState() {
         (!state.testsOnly || sessions.get(sessionKey(s))?.kind === "test"),
     );
   }, [processedAll, group, sessions, state.testsOnly]);
+  /** Nur nach Gruppe gefiltert (Training bleibt sichtbar), z. B. für Berichte */
+  const processedGroup: ProcessedSet[] = useMemo(() => {
+    if (!group) return processedAll;
+    const ids = new Set(group.members);
+    const names = new Set(group.names ?? []);
+    return processedAll.filter((s) => (s.athleteId ? ids.has(s.athleteId) : names.has(s.athlete)));
+  }, [processedAll, group]);
   const athletes = useMemo(() => [...new Set(processed.map((s) => s.athlete))].sort(byGerman), [processed]);
   // Übungen aus allen Daten (für die Einstellungen, unabhängig vom Ansichtsfilter)
   const exercises = useMemo(() => [...new Set(processedAll.map((s) => s.exercise))].sort(byGerman), [processedAll]);
@@ -472,6 +479,7 @@ export function useAppState() {
     discardLegacy,
     setAthleteMvt,
     processedAll,
+    processedGroup,
     sessionInfo,
     hiddenCount,
     saveError,
