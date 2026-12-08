@@ -124,7 +124,7 @@ export function AthleteView({ app, sel, setSel }: { app: AppState; sel: Required
                 ))}
               </select>
             </label>
-            <label className="field">
+            <label className="field mvt-field">
               <span>Geschwindigkeit bei 1RM [m/s]</span>
               <NumInput value={settings.mvt} onChange={setMvt} min={0.05} max={3} placeholder="keine" />
               <small className={`mvt-src ${settings.mvtSource}`}>

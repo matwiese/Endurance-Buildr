@@ -244,3 +244,7 @@ sup.own{font-size:10px;color:var(--muted);margin-left:2px}
   .tbl th{font-size:10px}
   @page{size:A4 landscape;margin:12mm}
 }
+/* Hinweis unter "Geschwindigkeit bei 1RM" außerhalb des Layouts, damit das Feld mit den anderen auf einer Höhe bleibt */
+.field.mvt-field{position:relative}
+.field.mvt-field .mvt-src{position:absolute;top:100%;left:0;margin-top:3px;white-space:nowrap}
+.ath-head .controls{row-gap:26px}
