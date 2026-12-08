@@ -26,6 +26,9 @@ mit 1RM-Schätzung inkl. 90-%-Intervall. Nachfolger der Einzeldatei-App „VBT-P
 - **Kraft-Geschwindigkeits-Profil** für Hantelübungen: F0, V0, Pmax, S_FV (mit Mean Force aus GymAware)
 - **Berichte:** Profilblatt je Person (alle Übungen, Rang im Team) und Bericht zur Trainingseinheit
   (Volumen, Velocity-Loss, Tagesform), druckbar bzw. als PDF
+- **Unsicherheit des 1RM (CV)** wie bei GymAware: „± kg“ (Standardfehler der Schätzung) und CV in % des 1RM,
+  als Kachel, in Verlauf, Team-Tabelle, CSV und PDF; im Diagramm als farbiger Korridor um die Gerade
+  (grün bis 2,5 %, gelb bis 5 %, rot darüber), der die Geschwindigkeit bei 1RM genau bei 1RM ± SE schneidet
 - **PDF-Bericht zum Profiltest** (Knopf „PDF-Bericht“ in Athlet:in und Berichte, „PDF-Bericht für alle“ im Team):
   Übersicht mit allen Übungen des Termins (1RM mit 90-%-Intervall, gemessenes Maximum, 1RM/KG, Veränderung
   zum Vortest, V0, Pmax, F0), Kernaussagen, Testablauf und Methode; je Übung Kennwerte, Last-Geschwindigkeits-

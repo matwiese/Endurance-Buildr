@@ -356,6 +356,13 @@ export function DataView({ app }: { app: AppState }) {
           ganze Gerade. Bei nur zwei Lasten lässt sich kein Intervall angeben.
         </p>
         <p>
+          <strong>Unsicherheit des 1RM (CV).</strong> Wie bei GymAware als „± kg“ und in % des 1RM: der Standardfehler der
+          1RM-Schätzung (etwa 68 % Sicherheit), geteilt durch das 1RM. Der farbige Korridor um die Gerade ist genau so breit, dass er
+          die Geschwindigkeit bei 1RM bei 1RM ± Standardfehler schneidet. Farbe: grün bis 2,5 %, gelb bis 5 %, rot darüber
+          (Richtwerte). Das 90-%-Intervall ist bewusst breiter und bleibt als Zahl erhalten. Ohne Geschwindigkeit bei 1RM wird
+          stattdessen das 90-%-Band der Geraden gezeigt.
+        </p>
+        <p>
           Pmax stammt aus einer Parabel durch die Mean-Power-Werte über der Last; ihr Scheitel ist die Last mit maximaler Leistung.
           Die Geschwindigkeit bei Pmax wird aus dem Last-Geschwindigkeits-Profil abgelesen. Öffnet sich die Parabel nach oben, gibt
           es kein Maximum im Messbereich und die App zeigt keinen Wert.

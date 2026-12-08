@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
-import { buildFvProfile, buildProfile, byGerman, e1rmValue, estimateAccuracy, fmt, fmtDate, lowR2, summarizeAccuracy, type Accuracy } from "../engine";
+import { buildFvProfile, buildProfile, byGerman, CV_LABEL, e1rmCv, e1rmValue, estimateAccuracy, fmt, fmtDate, lowR2, summarizeAccuracy, type Accuracy } from "../engine";
 import { downloadCsv, Seg } from "./components";
+import { CV_COLOR } from "./Chart";
 import { PdfButton } from "./pdf/PdfButton";
 import type { AppState, Slot } from "./store";
 
@@ -23,6 +24,9 @@ interface Row {
   mvt: number | null;
   mvtOwn: boolean;
   accuracy: Accuracy | null;
+  cv: number | null;
+  cvKg: number | null;
+  cvLevel: "good" | "ok" | "poor" | null;
   f0: number | null;
   fvV0: number | null;
   fvPmax: number | null;
@@ -39,6 +43,7 @@ const COLS: { key: keyof Row; label: string; n?: boolean; d?: number }[] = [
   { key: "vMax", label: "v dort [m/s]", n: true, d: 2 },
   { key: "r2", label: "R²", n: true, d: 2 },
   { key: "e1rm", label: "1RM [kg]", n: true },
+  { key: "cv", label: "CV 1RM", n: true },
   { key: "rel", label: "1RM / KG", n: true, d: 2 },
   { key: "v0", label: "V0 [m/s]", n: true, d: 2 },
   { key: "pmax", label: "Pmax [W]", n: true, d: 0 },
@@ -88,6 +93,10 @@ export function TeamView({ app, openAthlete }: { app: AppState; openAthlete: (s:
         mvtOwn: st.mvtSource === "athlete",
         accuracy: estimateAccuracy(g, opt),
         ...(() => {
+          const c = e1rmCv(p);
+          return { cv: c?.pct ?? null, cvKg: c?.kg ?? null, cvLevel: c?.level ?? null };
+        })(),
+        ...(() => {
           const fv = buildFvProfile(g, { excluded: state.excluded, bodyFactor: st.bodyFactor });
           return { f0: fv.f0, fvV0: fv.v0, fvPmax: fv.pmax, sfv: fv.sfv };
         })(),
@@ -120,8 +129,8 @@ export function TeamView({ app, openAthlete }: { app: AppState; openAthlete: (s:
   const exportCsv = () =>
     downloadCsv(
       `Testergebnisse_${date}.csv`,
-      ["Name", "Übung", "Datum", "KG [kg]", "Lasten", "Schwerste Last [kg]", "v dort [m/s]", "R²", "1RM [kg]", "1RM 90% unten", "1RM 90% oben", "v bei 1RM [m/s]", "v bei 1RM individuell", "1RM/KG", "V0 [m/s]", "Pmax [W]", "Pmax [W/kg]", "F0 [N]", "V0 F-v [m/s]", "Pmax F-v [W]", "S_FV [N·s/m]", "Warnungen"],
-      shown.map((r) => [r.athlete, r.exercise, fmtDate(r.date), r.bw, r.nLoads, r.maxL, r.vMax, r.r2, r.e1rm, r.lo, r.hi, r.mvt, r.mvtOwn ? "ja" : "nein", r.rel, r.v0, r.pmax, r.pmaxRel, r.f0, r.fvV0, r.fvPmax, r.sfv, r.flagText.replace(/\n/g, " | ")]),
+      ["Name", "Übung", "Datum", "KG [kg]", "Lasten", "Schwerste Last [kg]", "v dort [m/s]", "R²", "1RM [kg]", "1RM 90% unten", "1RM 90% oben", "CV 1RM [%]", "SE 1RM [kg]", "v bei 1RM [m/s]", "v bei 1RM individuell", "1RM/KG", "V0 [m/s]", "Pmax [W]", "Pmax [W/kg]", "F0 [N]", "V0 F-v [m/s]", "Pmax F-v [W]", "S_FV [N·s/m]", "Warnungen"],
+      shown.map((r) => [r.athlete, r.exercise, fmtDate(r.date), r.bw, r.nLoads, r.maxL, r.vMax, r.r2, r.e1rm, r.lo, r.hi, r.cv, r.cvKg, r.mvt, r.mvtOwn ? "ja" : "nein", r.rel, r.v0, r.pmax, r.pmaxRel, r.f0, r.fvV0, r.fvPmax, r.sfv, r.flagText.replace(/\n/g, " | ")]),
     );
 
   return (
@@ -191,6 +200,16 @@ export function TeamView({ app, openAthlete }: { app: AppState; openAthlete: (s:
                   >
                     {fmt(r.e1rm)}
                     {r.e1rm && r.mvtOwn ? <sup className="own">i</sup> : null}
+                  </td>
+                  <td className="n" title={r.cvKg != null ? `± ${fmt(r.cvKg)} kg · ${CV_LABEL[r.cvLevel!]}` : undefined}>
+                    {r.cv != null ? (
+                      <span className="cv-sub">
+                        <i className="cv-dot" style={{ background: CV_COLOR[r.cvLevel!] }} />
+                        {fmt(r.cv)} %
+                      </span>
+                    ) : (
+                      "–"
+                    )}
                   </td>
                   <td className="n">{fmt(r.rel, 2)}</td>
                   <td className="n">{fmt(r.v0, 2)}</td>

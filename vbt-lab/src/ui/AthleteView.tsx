@@ -4,7 +4,10 @@ import {
   buildProfile,
   dailyEstimate,
   e1rmChange,
+  e1rmCv,
   e1rmValue,
+  CV_LABEL,
+  CV_LIMITS,
   estimateAccuracy,
   fmt,
   fmtDate,
@@ -15,7 +18,7 @@ import {
   protocolFlags,
   type Profile,
 } from "../engine";
-import { ProfileChart } from "./Chart";
+import { CV_COLOR, ProfileChart } from "./Chart";
 import { FvPanel } from "./FvPanel";
 import { PdfButton } from "./pdf/PdfButton";
 import { Key, Kpi, NumInput } from "./components";
@@ -58,6 +61,7 @@ export function AthleteView({ app, sel, setSel }: { app: AppState; sel: Required
       : null;
 
   const { lin, valid, bw, pmax, e1rm } = prof;
+  const cv = e1rmCv(prof);
   const rm = e1rmValue(prof);
   const isTest = sessionInfo(athlete, exercise, date)?.kind === "test";
   const top = heaviestLift(prof.inc);
@@ -217,7 +221,7 @@ export function AthleteView({ app, sel, setSel }: { app: AppState; sel: Required
             )}
           </section>
         )}
-        <div className="kpis">
+        <div className="kpis six">
           <Kpi
             label="Geschätztes 1RM"
             value={rm ? fmt(rm) : "–"}
@@ -228,6 +232,21 @@ export function AthleteView({ app, sel, setSel }: { app: AppState; sel: Required
                 : settings.mvt != null
                   ? `bei ${fmt(settings.mvt, 2)} m/s`
                   : "keine Geschwindigkeit bei 1RM hinterlegt"
+            }
+          />
+          <Kpi
+            label="Unsicherheit 1RM (CV)"
+            value={cv ? `± ${fmt(cv.kg)}` : "–"}
+            unit=" kg"
+            sub={
+              cv ? (
+                <span className="cv-sub">
+                  <i className="cv-dot" style={{ background: CV_COLOR[cv.level] }} />
+                  CV {fmt(cv.pct)} % des 1RM · {CV_LABEL[cv.level]}
+                </span>
+              ) : (
+                "ab 3 Lasten mit Streuung"
+              )
             }
           />
           <Kpi
@@ -269,9 +288,15 @@ export function AthleteView({ app, sel, setSel }: { app: AppState; sel: Required
             <Key shape="dot" color={C.blue}>
               {vLabel}, linke Achse
             </Key>
-            <Key shape="band" color={C.blue}>
-              90-%-Band der Geraden
-            </Key>
+            {cv ? (
+              <Key shape="band" color={CV_COLOR[cv.level]}>
+                Unsicherheit 1RM ± {fmt(cv.kg)} kg (CV {fmt(cv.pct)} %)
+              </Key>
+            ) : (
+              <Key shape="band" color={C.blue}>
+                90-%-Band der Geraden
+              </Key>
+            )}
             <Key shape="square" color={C.green}>
               Mean Power, rechte Achse
             </Key>
@@ -412,6 +437,9 @@ export function AthleteView({ app, sel, setSel }: { app: AppState; sel: Required
                   <th>Testtermin</th>
                   <th className="n">1RM [kg]</th>
                   <th className="n">90-%-Intervall [kg]</th>
+                  <th className="n" title={`Standardfehler des 1RM in % des 1RM; grün bis ${CV_LIMITS.good} %, gelb bis ${CV_LIMITS.ok} %`}>
+                    CV 1RM
+                  </th>
                   <th className="n">Δ 1RM</th>
                   <th className="n">V0 [m/s]</th>
                   <th className="n">Pmax [W]</th>
@@ -428,6 +456,7 @@ export function AthleteView({ app, sel, setSel }: { app: AppState; sel: Required
                       <td>{fmtDate(h.date)}</td>
                       <td className="n strong">{fmt(r)}</td>
                       <td className="n">{r && h.p.e1rm?.lo != null ? `${fmt(h.p.e1rm.lo, 0)}–${fmt(h.p.e1rm.hi, 0)}` : "–"}</td>
+                      <CvCell p={h.p} />
                       <td
                         className={`n${ch?.clear ? (ch.delta > 0 ? " up" : " down") : ""}`}
                         title={
@@ -464,5 +493,21 @@ export function AthleteView({ app, sel, setSel }: { app: AppState; sel: Required
         </section>
       </div>
     </div>
+  );
+}
+
+function CvCell({ p }: { p: Profile }) {
+  const cv = e1rmCv(p);
+  return (
+    <td className="n" title={cv ? `± ${fmt(cv.kg)} kg` : undefined}>
+      {cv ? (
+        <span className="cv-sub">
+          <i className="cv-dot" style={{ background: CV_COLOR[cv.level] }} />
+          {fmt(cv.pct)} %
+        </span>
+      ) : (
+        "–"
+      )}
+    </td>
   );
 }

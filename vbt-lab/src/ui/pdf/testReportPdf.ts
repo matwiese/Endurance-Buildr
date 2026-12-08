@@ -9,7 +9,7 @@
  * Team-Bericht: Deckblatt mit allen Personen, danach die Seiten jeder Person.
  */
 import type { jsPDF as JsPDF } from "jspdf";
-import { bandHalfWidth, fmt, fmtDate, isNum, niceStep, ticks, type FvProfile } from "../../engine";
+import { bandHalfWidth, CV_LABEL, e1rmCv, fmt, fmtDate, isNum, niceStep, ticks, type E1rmCv, type FvProfile, type Profile } from "../../engine";
 import type { AthleteReport, ExerciseReport, HistoryPoint, ReportContext } from "../reportData";
 
 type Doc = JsPDF;
@@ -42,12 +42,17 @@ export function pdfText(s: string): string {
     .replace(/✓/g, "")
     .replace(/Δ/g, "Diff. ")
     .replace(/[‘’]/g, "'")
-    .replace(/[^\x20-\x7E -ÿ–—“”„•…€]/g, "");
+    .replace(/[^\n\x20-\x7E -ÿ–—“”„•…€]/g, "");
 }
 
 const f = (x: number | null | undefined, d = 1) => pdfText(fmt(x, d));
 const signed = (x: number, d = 1) => `${x >= 0 ? "+" : "-"}${f(Math.abs(x), d)}`;
 const METRIC = { mv: "Mean Velocity", pv: "Peak Velocity", mpv: "Mean Propulsive Velocity" } as const;
+
+const CV_COL = { good: COL.green, ok: "#B07A00", poor: COL.red } as const;
+const CV_FILL = { good: COL.green, ok: COL.yellow, poor: COL.red } as const;
+const cvText = (c: E1rmCv | null) => (c ? `${f(c.pct)} %` : "–");
+const cvOf = (p: Profile) => e1rmCv(p);
 
 /** Geschwindigkeitszonen (Mann, Richtwerte für die Mean Velocity) */
 function zone(v: number | null): string {
@@ -107,7 +112,7 @@ class Writer {
     this.doc.line(PAGE.m, this.y + 6, PAGE.w - PAGE.m, this.y + 6);
     this.y += 9;
   }
-  table(opts: { head: string[]; body: (string | number)[][]; x?: number; width?: number; cols?: Record<number, object>; fontSize?: number; startY?: number; pad?: number }) {
+  table(opts: { head: string[]; body: (string | number)[][]; x?: number; width?: number; cols?: Record<number, object>; fontSize?: number; startY?: number; pad?: number; cellColor?: (row: number, col: number) => string | undefined }) {
     const x = opts.x ?? PAGE.m;
     const width = opts.width ?? CONTENT_W;
     this.autoTable(this.doc, {
@@ -121,6 +126,13 @@ class Writer {
       headStyles: { fontStyle: "bold", textColor: COL.muted, fontSize: (opts.fontSize ?? 8) - 0.5, lineWidth: { bottom: 0.35 }, lineColor: COL.ink },
       bodyStyles: { lineWidth: { bottom: 0.1 } },
       columnStyles: opts.cols ?? {},
+      didParseCell: (d: { section: string; row: { index: number }; column: { index: number }; cell: { styles: { textColor: unknown; fontStyle: string } } }) => {
+        const c = d.section === "body" ? opts.cellColor?.(d.row.index, d.column.index) : undefined;
+        if (c) {
+          d.cell.styles.textColor = c;
+          d.cell.styles.fontStyle = "bold";
+        }
+      },
       didDrawPage: (d: { pageNumber: number }) => {
         if (d.pageNumber > 1) this.headerText();
       },
@@ -141,7 +153,9 @@ class Writer {
       this.text(unit, x + 3.2 + vw, y + 11.5);
     }
     this.font(6.5, "normal", COL.muted);
-    const lines = this.doc.splitTextToSize(pdfText(sub), w - 4) as string[];
+    const lines = pdfText(sub)
+      .split("\n")
+      .flatMap((part) => this.doc.splitTextToSize(part, w - 4) as string[]);
     this.doc.text(lines.slice(0, 2), x + 2.5, y + 15.3);
   }
   flags(items: { level: "warn" | "info"; text: string }[]) {
@@ -207,10 +221,27 @@ function lvChart(w: Writer, ex: ExerciseReport, x: number, y: number, width: num
   w.font(7, "normal", COL.muted);
   w.text("Last [kg]", (X0 + X1) / 2, y + height - 1.5, { align: "center" });
   w.text(`${METRIC[p.metric]} [m/s]`, x + 4, (Y0 + Y1) / 2, { angle: 90, align: "center" });
-  if (pr) w.text("Mean Power [W]", x + width + 2.5, (Y0 + Y1) / 2, { angle: 90, align: "center" });
+  if (pr) w.text("Mean Power [W]", x + width + 4.5, (Y0 + Y1) / 2, { angle: 90, align: "center" });
 
-  // 90-%-Band der Geraden
-  if (p.valid && p.lin!.s != null) {
+  // Korridor der 1RM-Unsicherheit (CV), sonst 90-%-Band der Geraden
+  const cv = cvOf(p);
+  if (cv && ex.e1rm && p.minL != null) {
+    const a = Math.max(0, p.minL * 0.85);
+    const b = Math.min(xr.top, ex.e1rm + cv.kg);
+    const v = (L: number) => p.lin!.a + p.lin!.b * L;
+    const poly: [number, number][] = [
+      [sx(a), sy(Math.min(vr.top, v(a) + cv.dv))],
+      [sx(b), sy(Math.max(0, v(b) + cv.dv))],
+      [sx(b), sy(Math.max(0, v(b) - cv.dv))],
+      [sx(a), sy(Math.min(vr.top, v(a) - cv.dv))],
+    ];
+    const seg = poly.slice(1).map((pt, i) => [pt[0] - poly[i][0], pt[1] - poly[i][1]]);
+    doc.saveGraphicsState();
+    doc.setGState(new (doc as unknown as { GState: new (o: object) => unknown }).GState({ opacity: 0.25 }));
+    doc.setFillColor(CV_FILL[cv.level]);
+    doc.lines(seg, poly[0][0], poly[0][1], [1, 1], "F", true);
+    doc.restoreGraphicsState();
+  } else if (p.valid && p.lin!.s != null) {
     const a = Math.max(0, (p.minL ?? 0) * 0.85);
     const b = Math.min(xr.top, ex.e1rm ?? p.maxL ?? xr.top);
     const n = 30;
@@ -340,11 +371,11 @@ function lvChart(w: Writer, ex: ExerciseReport, x: number, y: number, width: num
   }, "Geschwindigkeit");
   item(() => {
     doc.saveGraphicsState();
-    doc.setGState(new (doc as unknown as { GState: new (o: object) => unknown }).GState({ opacity: 0.25 }));
-    doc.setFillColor(COL.blue);
+    doc.setGState(new (doc as unknown as { GState: new (o: object) => unknown }).GState({ opacity: cv ? 0.4 : 0.25 }));
+    doc.setFillColor(cv ? CV_FILL[cv.level] : COL.blue);
     doc.rect(lx, ly - 1, 2.4, 2, "F");
     doc.restoreGraphicsState();
-  }, "90-%-Band");
+  }, cv ? `Unsicherheit 1RM ± ${f(cv.kg)} kg (CV ${f(cv.pct)} %)` : "90-%-Band");
   if (pr)
     item(() => {
       doc.setFillColor(COL.green);
@@ -436,7 +467,7 @@ function overviewPage(w: Writer, r: AthleteReport, ctx: ReportContext, created: 
   // Ergebnisse auf einen Blick
   w.section("Ergebnisse auf einen Blick");
   w.y = w.table({
-    head: ["Übung", "1RM [kg]", "90 %", "gemessen", "1RM/KG", "Diff. 1RM", "V0 [m/s]", "Pmax [W]", "W/kg", "F0 [N/kg]", "R²", "Daten"],
+    head: ["Übung", "1RM [kg]", "90 %", "gemessen", "1RM/KG", "Diff. 1RM", "V0 [m/s]", "Pmax [W]", "W/kg", "F0 [N/kg]", "CV 1RM", "Daten"],
     body: r.exercises.map((ex) => [
       ex.exercise + (ex.isTest ? "" : " (Training)"),
       f(ex.e1rm),
@@ -448,9 +479,13 @@ function overviewPage(w: Writer, r: AthleteReport, ctx: ReportContext, created: 
       ex.profile.pmax ? f(ex.profile.pmax.power, 0) : "–",
       ex.profile.pmax && r.bw ? f(ex.profile.pmax.power / r.bw, 1) : "–",
       ex.fv.f0 != null && r.bw ? f(ex.fv.f0 / r.bw, 1) : "–",
-      ex.profile.valid && ex.profile.lin!.r2 != null ? f(ex.profile.lin!.r2, 2) : "–",
+      cvText(cvOf(ex.profile)),
       qualityLabel(ex),
     ]),
+    cellColor: (row, col) => {
+      const c = col === 10 ? cvOf(r.exercises[row].profile) : null;
+      return c ? CV_COL[c.level] : undefined;
+    },
     cols: { 0: { fontStyle: "bold", cellWidth: 34 }, 1: { halign: "right", fontStyle: "bold" }, ...Object.fromEntries([2, 3, 4, 5, 6, 7, 8, 9, 10].map((i) => [i, { halign: "right" }])) },
     fontSize: 7.8,
   });
@@ -465,7 +500,8 @@ function overviewPage(w: Writer, r: AthleteReport, ctx: ReportContext, created: 
     const parts: string[] = [];
     if (ex.e1rm)
       parts.push(
-        `geschätztes 1RM ${f(ex.e1rm)} kg${ex.profile.e1rm?.lo != null ? ` (90 %: ${f(ex.profile.e1rm.lo, 0)}–${f(ex.profile.e1rm.hi, 0)} kg)` : ""} bei ${f(ex.settings.mvt, 2)} m/s${ex.settings.mvtSource === "athlete" ? " (individuell)" : ""}`,
+        `geschätztes 1RM ${f(ex.e1rm)} kg${ex.profile.e1rm?.lo != null ? ` (90 %: ${f(ex.profile.e1rm.lo, 0)}–${f(ex.profile.e1rm.hi, 0)} kg)` : ""} bei ${f(ex.settings.mvt, 2)} m/s${ex.settings.mvtSource === "athlete" ? " (individuell)" : ""}` +
+          (cvOf(ex.profile) ? `, Unsicherheit ± ${f(cvOf(ex.profile)!.kg)} kg (CV ${f(cvOf(ex.profile)!.pct)} %, ${CV_LABEL[cvOf(ex.profile)!.level]})` : ""),
       );
     else if (ex.settings.mvt == null) parts.push("keine 1RM-Schätzung (für diese Übung ist keine Geschwindigkeit bei 1RM hinterlegt)");
     else parts.push("keine verlässliche 1RM-Schätzung möglich");
@@ -498,6 +534,7 @@ function overviewPage(w: Writer, r: AthleteReport, ctx: ReportContext, created: 
   const method = [
     ctx.protocolText + ".",
     `Je Satz zählt die schnellste Wiederholung mit ausreichendem Bewegungsweg. Profilgerade: ${ctx.fitModel}; das 1RM ist die Last, bei der die Gerade die Geschwindigkeit bei 1RM erreicht, mit 90-%-Intervall (Delta-Methode).`,
+    `Unsicherheit des 1RM (CV): Standardfehler der Schätzung in kg und in % des 1RM, wie bei GymAware „± kg“. Der farbige Korridor um die Gerade schneidet die Geschwindigkeit bei 1RM genau bei 1RM ± Standardfehler; grün bis 2,5 %, gelb bis 5 %, rot darüber (Richtwerte).`,
     "Pmax aus einer Parabel durch die Mean Power über der Last. Kraft-Geschwindigkeits-Profil: Kraft = (Last + Körpermassen-Anteil) · (g + a) gegen die Mean Velocity; F0 und V0 sind die Achsenabschnitte, Pmax = F0 · V0 / 4.",
     "Geschwindigkeiten bei 1RM: " +
       r.exercises
@@ -527,7 +564,21 @@ function exercisePage(w: Writer, r: AthleteReport, ex: ExerciseReport, ctx: Repo
   const kw = (CONTENT_W - 5 * 2) / 6;
   const ky = w.y;
   const e = p.e1rm;
-  w.kpi(PAGE.m, ky, kw, "Geschätztes 1RM", f(ex.e1rm), "kg", ex.e1rm && e?.lo != null ? `90 %: ${f(e.lo, 0)}–${f(e.hi, 0)} kg` : "ohne Intervall", COL.ink);
+  const cv1 = cvOf(p);
+  w.kpi(
+    PAGE.m,
+    ky,
+    kw,
+    "Geschätztes 1RM",
+    f(ex.e1rm),
+    "kg",
+    ex.e1rm && cv1 ? `± ${f(cv1.kg)} kg · CV ${f(cv1.pct)} %` + (e?.lo != null ? `\n90 %: ${f(e.lo, 0)}–${f(e.hi, 0)} kg` : "") : ex.e1rm && e?.lo != null ? `90 %: ${f(e.lo, 0)}–${f(e.hi, 0)} kg` : "ohne Intervall",
+    COL.ink,
+  );
+  if (cv1) {
+    doc.setFillColor(CV_FILL[cv1.level]);
+    doc.circle(PAGE.m + kw - 3, ky + 3.6, 1.2, "F");
+  }
   w.kpi(
     PAGE.m + (kw + 2),
     ky,
@@ -674,6 +725,7 @@ function exercisePage(w: Writer, r: AthleteReport, ex: ExerciseReport, ctx: Repo
       text: `Genauigkeit: Nur aus den Sätzen mit mehreren Wiederholungen (${ex.accuracy.nLoads} Lasten) geschätzt ergibt sich ein 1RM von ${f(ex.accuracy.predicted)} kg${ex.accuracy.predictedLo != null ? ` (90 %: ${f(ex.accuracy.predictedLo, 0)}–${f(ex.accuracy.predictedHi, 0)} kg)` : ""}, ${signed(ex.accuracy.errPct!)} % zum gemessenen Maximum von ${f(ex.accuracy.measured)} kg.`,
     });
   if (notes.length) {
+    w.need(26);
     w.section("Hinweise zu Datenqualität und Ablauf");
     w.flags(notes);
     w.y += 2;
@@ -1063,7 +1115,7 @@ function developmentPage(w: Writer, ex: ExerciseReport) {
   // Tabelle
   w.section("Alle Profiltests im Vergleich");
   w.y = w.table({
-    head: ["Testtermin", "KG", "1RM", "90 %", "gemessen", "1RM/KG", "Diff. Vortest", "V0", "L0", "Pmax", "W/kg", "F0/kg", "R²"],
+    head: ["Testtermin", "KG", "1RM", "90 %", "gemessen", "1RM/KG", "Diff. Vortest", "V0", "L0", "Pmax", "W/kg", "F0/kg", "CV 1RM"],
     body: [...h].reverse().map((x) => [
       fmtDate(x.date),
       f(x.bw),
@@ -1077,14 +1129,18 @@ function developmentPage(w: Writer, ex: ExerciseReport) {
       f(x.pmax, 0),
       x.pmax != null && x.bw ? f(x.pmax / x.bw, 1) : "–",
       x.f0 != null && x.bw ? f(x.f0 / x.bw, 1) : "–",
-      f(x.r2, 2),
+      x.cv != null ? `${f(x.cv)} %` : "–",
     ]),
+    cellColor: (row, col) => {
+      const x = [...h].reverse()[row];
+      return col === 12 && x.cvLevel ? CV_COL[x.cvLevel] : undefined;
+    },
     cols: { 0: { fontStyle: "bold" }, 2: { fontStyle: "bold", halign: "right" }, ...Object.fromEntries([1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((i) => [i, { halign: "right" }])) },
     fontSize: 7.2,
     pad: 0.8,
   });
   w.font(6, "normal", COL.muted);
-  w.text("Einheiten: KG, 1RM, gemessen, L0 in kg; V0 in m/s; Pmax in W; F0 in N/kg.  * größer als die Messunsicherheit beider Tests (90 %).", PAGE.m, w.y + 3);
+  w.text("Einheiten: KG, 1RM, gemessen, L0 in kg; V0 in m/s; Pmax in W; F0 in N/kg; CV = Unsicherheit des 1RM in %.  * größer als die Messunsicherheit beider Tests (90 %).", PAGE.m, w.y + 3);
   w.y += 6;
 }
 
@@ -1142,12 +1198,12 @@ function teamCover(w: Writer, date: string, reports: AthleteReport[], ctx: Repor
       .filter((x): x is { r: AthleteReport; ex: ExerciseReport } => !!x.ex)
       .sort((a, b) => (b.ex.e1rm ?? 0) / (b.r.bw ?? 1) - (a.ex.e1rm ?? 0) / (a.r.bw ?? 1));
     w.y = w.table({
-      head: ["Name", "KG [kg]", "1RM [kg]", "90 %", "gemessen", "1RM/KG", "Diff. 1RM", "V0", "Pmax [W]", "W/kg", "F0 [N/kg]", "Daten"],
+      head: ["Name", "KG [kg]", "1RM [kg]", "CV 1RM", "gemessen", "1RM/KG", "Diff. 1RM", "V0", "Pmax [W]", "W/kg", "F0 [N/kg]", "Daten"],
       body: rows.map(({ r, ex }) => [
         r.athlete,
         f(r.bw),
         f(ex.e1rm),
-        ex.e1rm && ex.profile.e1rm?.lo != null ? `${f(ex.profile.e1rm.lo, 0)}–${f(ex.profile.e1rm.hi, 0)}` : "–",
+        cvText(cvOf(ex.profile)),
         ex.top?.single ? f(ex.top.load) : "–",
         ex.e1rm && r.bw ? f(ex.e1rm / r.bw, 2) : "–",
         ex.change ? `${signed(ex.change.pct)} %${ex.change.clear ? " *" : ""}` : "–",
@@ -1157,6 +1213,10 @@ function teamCover(w: Writer, date: string, reports: AthleteReport[], ctx: Repor
         ex.fv.f0 != null && r.bw ? f(ex.fv.f0 / r.bw, 1) : "–",
         qualityLabel(ex),
       ]),
+      cellColor: (row, col) => {
+        const c = col === 3 ? cvOf(rows[row].ex.profile) : null;
+        return c ? CV_COL[c.level] : undefined;
+      },
       cols: { 0: { fontStyle: "bold" }, 2: { fontStyle: "bold", halign: "right" }, ...Object.fromEntries([1, 3, 4, 5, 6, 7, 8, 9, 10].map((i) => [i, { halign: "right" }])) },
       fontSize: 7.5,
     });

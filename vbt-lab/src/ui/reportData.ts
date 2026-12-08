@@ -7,6 +7,7 @@ import {
   buildProfile,
   byGerman,
   e1rmChange,
+  e1rmCv,
   e1rmValue,
   estimateAccuracy,
   heaviestLift,
@@ -47,6 +48,9 @@ export interface HistoryPoint {
   f0: number | null;
   fvV0: number | null;
   fvPmax: number | null;
+  /** Unsicherheit des 1RM: Standardfehler in % des 1RM (CV) */
+  cv: number | null;
+  cvLevel: "good" | "ok" | "poor" | null;
   /** Veränderung des 1RM zum vorherigen Test */
   change: Change | null;
   isTest: boolean;
@@ -131,6 +135,8 @@ function exerciseReport(app: AppState, athlete: string, exercise: string, date: 
       f0: fv.valid ? fv.f0 : null,
       fvV0: fv.valid ? fv.v0 : null,
       fvPmax: fv.valid ? fv.pmax : null,
+      cv: e1rmCv(p)?.pct ?? null,
+      cvLevel: e1rmCv(p)?.level ?? null,
       change: before ? e1rmChange(p, before) : null,
       isTest: true,
     });

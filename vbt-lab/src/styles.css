@@ -253,3 +253,9 @@ sup.own{font-size:10px;color:var(--muted);margin-left:2px}
 .field.mvt-field .mvt-reset{font-size:11px;padding:0;text-align:left}
 .ath-head{margin-bottom:40px}
 .ath-head .controls{row-gap:26px}
+
+.kpis.six{grid-template-columns:repeat(6,minmax(0,1fr))}
+@media (max-width:1100px){.kpis.six{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:640px){.kpis.six{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.cv-sub{display:inline-flex;align-items:center;gap:5px}
+.cv-dot{display:inline-block;width:9px;height:9px;border-radius:50%;flex:none}

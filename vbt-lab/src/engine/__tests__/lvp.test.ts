@@ -5,6 +5,7 @@ import {
   dailyEstimate,
   demoSets,
   e1rmChange,
+  e1rmCv,
   e1rmValue,
   estimateAccuracy,
   huberFit,
@@ -127,5 +128,26 @@ describe("Beispieldaten", () => {
     expect(cls.get(k("2026-12-07"))?.kind).toBe("training");
     const ps = processSets(sets.filter((s) => s.date === "2026-12-04" && s.athlete === "Jana Muster" && s.exercise === "Back Squat"), 85, mvOnly);
     expect(estimateAccuracy(ps, { mvt: 0.3, metric: "mv", excluded: {} })?.measured).toBeGreaterThan(80);
+  });
+});
+
+describe("e1rmCv", () => {
+  const mk = (noise: number) =>
+    buildProfile(processSets([20, 50, 80, 110].map((L, i) => set(L, [line(L, 1.8, 150) + (i % 2 ? noise : -noise)])), 85, mvOnly), {
+      mvt: 0.3,
+      metric: "mv",
+      excluded: {},
+    });
+  it("CV = Standardfehler / 1RM, Korridor = |Steigung| · SE", () => {
+    const p = mk(0.01);
+    const cv = e1rmCv(p)!;
+    expect(cv.kg).toBeCloseTo(p.e1rm!.se!, 9);
+    expect(cv.pct).toBeCloseTo((p.e1rm!.se! / e1rmValue(p)!) * 100, 9);
+    expect(cv.dv).toBeCloseTo(Math.abs(p.lin!.b) * cv.kg, 9);
+  });
+  it("Einordnung nach Streuung", () => {
+    expect(e1rmCv(mk(0.002))!.level).toBe("good");
+    expect(e1rmCv(mk(0.06))!.level).toBe("poor");
+    expect(e1rmCv(buildProfile([], { mvt: 0.3, metric: "mv", excluded: {} }))).toBeNull();
   });
 });

@@ -131,3 +131,31 @@ export function e1rmChange(now: Profile, before: Profile): Change | null {
   const hw = hwA != null && hwB != null ? Math.sqrt(hwA * hwA + hwB * hwB) : null;
   return { delta: a - b, pct: ((a - b) / b) * 100, hw, clear: hw != null ? Math.abs(a - b) > hw : null };
 }
+
+/** Grenzen für die Einordnung des CV des 1RM (Richtwerte, in %) */
+export const CV_LIMITS = { good: 2.5, ok: 5 };
+
+export interface E1rmCv {
+  /** Standardfehler des 1RM in kg (± 1 SE, entspricht etwa 68 %) */
+  kg: number;
+  /** Variationskoeffizient: Standardfehler in % des 1RM */
+  pct: number;
+  level: "good" | "ok" | "poor";
+  /** halbe Breite des Korridors um die Gerade in m/s (= |Steigung| · SE) */
+  dv: number;
+}
+
+/**
+ * Unsicherheit des 1RM wie bei GymAware („± kg ≈ % des 1RM“): Standardfehler der 1RM-Schätzung
+ * (Delta-Methode) und daraus der CV. Der Korridor um die Gerade ist so breit, dass er die
+ * Geschwindigkeit bei 1RM genau bei 1RM ± SE schneidet.
+ */
+export function e1rmCv(p: Profile): E1rmCv | null {
+  const rm = e1rmValue(p);
+  const se = p.e1rm?.se;
+  if (!rm || se == null || !isFinite(se) || !p.valid) return null;
+  const pct = (se / rm) * 100;
+  return { kg: se, pct, level: pct <= CV_LIMITS.good ? "good" : pct <= CV_LIMITS.ok ? "ok" : "poor", dv: Math.abs(p.lin!.b) * se };
+}
+
+export const CV_LABEL = { good: "gut", ok: "mittel", poor: "unsicher" } as const;

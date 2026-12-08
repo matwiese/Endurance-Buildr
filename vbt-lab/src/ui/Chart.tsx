@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   bandHalfWidth,
   ceilTo,
+  e1rmCv,
   e1rmValue,
   fmt,
   isNum,
@@ -11,6 +12,9 @@ import {
   type Profile,
 } from "../engine";
 import { C } from "./theme";
+
+/** Farben des 1RM-Korridors nach CV */
+export const CV_COLOR = { good: C.green, ok: C.yellow, poor: C.red } as const;
 
 export interface ChartItem {
   key: string;
@@ -40,6 +44,9 @@ interface Series {
   vLine: XY[];
   vExt: XY[];
   band: { x: number; lo: number; hi: number }[];
+  /** Farbe des Bands: Korridor der 1RM-Unsicherheit (nach CV) oder 90-%-Band der Geraden */
+  bandColor: string;
+  bandTitle: string;
   pCurve: XY[];
   oneRm: (XY & { value: number }) | null;
   pmax: (XY & { value: number; load: number }) | null;
@@ -72,7 +79,19 @@ function series(item: ChartItem, rel: boolean): Series | null {
   }
 
   let band: Series["band"] = [];
-  if (valid && !item.muted && lin!.s != null && minL != null && maxL != null) {
+  let bandColor = item.vColor;
+  let bandTitle = "90-%-Konfidenzband der Profilgeraden";
+  const cv = e1rmCv(p);
+  if (valid && !item.muted && cv && rmShown && minL != null && maxL != null) {
+    // Korridor der 1RM-Unsicherheit: Gerade ± |Steigung| · SE, schneidet v bei 1RM genau bei 1RM ± SE
+    const hi = Math.max(maxL, rmShown + cv.kg);
+    band = Array.from({ length: 2 }, (_, i) => {
+      const L = minL + (hi - minL) * i;
+      return { x: L * r, lo: vAt(L) - cv.dv, hi: vAt(L) + cv.dv };
+    });
+    bandColor = CV_COLOR[cv.level];
+    bandTitle = `Unsicherheit des 1RM: ± ${fmt(cv.kg)} kg (CV ${fmt(cv.pct)} %)`;
+  } else if (valid && !item.muted && lin!.s != null && minL != null && maxL != null) {
     const hi = Math.max(maxL, rmShown ?? maxL);
     band = Array.from({ length: 41 }, (_, i) => {
       const L = minL + ((hi - minL) * i) / 40;
@@ -102,6 +121,8 @@ function series(item: ChartItem, rel: boolean): Series | null {
           ]
         : [],
     band,
+    bandColor,
+    bandTitle,
     pCurve,
     oneRm: rmShown && mvt != null ? { x: rmShown * r, y: mvt, value: rmShown } : null,
     pmax: pmax ? { x: pmax.load * r, y: pmax.power * r, value: pmax.power, load: pmax.load } : null,
@@ -301,10 +322,10 @@ export function ProfileChart({ items, mode, rel = false, onToggle, height = 420,
                       [...s.band].reverse().map((b) => `L${X(b.x)} ${YV(b.lo)}`).join("") +
                       "Z"
                     }
-                    fill={s.item.vColor}
-                    opacity={0.12}
+                    fill={s.bandColor}
+                    opacity={s.bandColor === s.item.vColor ? 0.12 : 0.22}
                   >
-                    <title>90-%-Konfidenzband der Profilgeraden</title>
+                    <title>{s.bandTitle}</title>
                   </path>
                 ),
             )}
