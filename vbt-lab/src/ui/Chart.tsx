@@ -43,6 +43,9 @@ interface Series {
   pGhost: Pt[];
   vLine: XY[];
   vExt: XY[];
+  /** Verlängerung der Geraden bis 0 kg Zusatzlast und V0 dort */
+  vZero: XY[];
+  v0: XY | null;
   band: { x: number; lo: number; hi: number }[];
   /** Farbe des Bands: Korridor der 1RM-Unsicherheit (nach CV) oder 90-%-Band der Geraden */
   bandColor: string;
@@ -120,6 +123,8 @@ function series(item: ChartItem, rel: boolean): Series | null {
             { x: rmShown * r, y: mvt },
           ]
         : [],
+    vZero: valid && minL != null && minL > 0 ? [{ x: 0, y: vAt(0) }, { x: minL * r, y: vAt(minL) }] : [],
+    v0: valid && lin!.a > 0 ? { x: 0, y: vAt(0) } : null,
     band,
     bandColor,
     bandTitle,
@@ -167,14 +172,17 @@ export function ProfileChart({ items, mode, rel = false, onToggle, height = 420,
 
   // ---- Achsen
   const xs = all.flatMap((s) => [
-    ...(showV ? [...s.vPts, ...s.vGhost, ...s.vExt] : []),
+    ...(showV ? [...s.vPts, ...s.vGhost, ...s.vExt, ...(s.item.muted ? [] : s.vZero)] : []),
     ...(showP ? [...s.pPts, ...s.pGhost, ...s.pCurve] : []),
   ]).map((p) => p.x);
   const xRaw = Math.max(...xs, 0.001) * 1.06;
   const xStep = niceStep(xRaw, width < 600 ? 4 : 8);
   const xMax = ceilTo(xRaw, xStep);
 
-  const vs = all.flatMap((s) => [...s.vPts, ...s.vGhost].map((p) => p.y)).concat(all.map((s) => s.mvt ?? 0));
+  const vs = all
+    .flatMap((s) => [...s.vPts, ...s.vGhost].map((p) => p.y))
+    .concat(all.map((s) => s.mvt ?? 0))
+    .concat(all.flatMap((s) => (s.v0 && !s.item.muted ? [s.v0.y + 0.08] : [])));
   const vTop = Math.max(...vs) + 0.1;
   const vStep = vTop > 2.2 ? 0.4 : 0.2;
   const vMax = ceilTo(vTop, vStep);
@@ -370,10 +378,10 @@ export function ProfileChart({ items, mode, rel = false, onToggle, height = 420,
             all.map(
               (s) =>
                 !s.item.muted &&
-                s.vExt.length > 0 && (
+                s.vExt.length + s.vZero.length > 0 && (
                   <path
                     key={`ve-${s.item.key}`}
-                    d={path(s.vExt, YV)}
+                    d={(s.vExt.length ? path(s.vExt, YV) : "") + (s.vZero.length ? path(s.vZero, YV) : "")}
                     fill="none"
                     stroke={s.item.vColor}
                     strokeWidth={2}
@@ -425,6 +433,23 @@ export function ProfileChart({ items, mode, rel = false, onToggle, height = 420,
                   </text>
                 )}
                 <title>{`${s.item.name ? `${s.item.name}, ` : ""}geschätztes 1RM ${fmt(s.oneRm.value)} kg`}</title>
+              </g>
+            );
+          })}
+        {showV &&
+          all.map((s) => {
+            if (s.item.muted || !s.v0) return null;
+            const cx = X(s.v0.x);
+            const cy = YV(s.v0.y);
+            return (
+              <g key={`v0-${s.item.key}`}>
+                <circle cx={cx} cy={cy} r={6} fill={C.paper} stroke={s.item.vColor} strokeWidth={2.5} />
+                {annotate && (
+                  <text x={cx + 12} y={cy - 10} className="rm-label v0-label">
+                    V0 ≈ {fmt(s.v0.y, 2)} m/s
+                  </text>
+                )}
+                <title>{`${s.item.name ? `${s.item.name}, ` : ""}V0: Geschwindigkeit bei 0 kg Zusatzlast (extrapoliert) ${fmt(s.v0.y, 2)} m/s`}</title>
               </g>
             );
           })}

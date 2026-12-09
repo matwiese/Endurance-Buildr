@@ -235,6 +235,18 @@ export function AthleteView({ app, sel, setSel }: { app: AppState; sel: Required
             }
           />
           <Kpi
+            label="V0 · v bei 0 kg"
+            value={valid ? fmt(lin!.a, 2) : "–"}
+            unit=" m/s"
+            sub={
+              valid
+                ? `extrapoliert ab ${fmt(prof.minL, 0)} kg${prof.minL && rm && prof.minL > rm * 0.4 ? " (weit!)" : ""}` +
+                  (lin!.b < 0 ? ` · L0 ${fmt(-lin!.a / lin!.b, 0)} kg` : "")
+                : "Profil nicht bestimmbar"
+            }
+            bad={!!(valid && prof.minL && rm && prof.minL > rm * 0.4)}
+          />
+          <Kpi
             label="Unsicherheit 1RM (CV)"
             value={cv ? `± ${fmt(cv.kg)}` : "–"}
             unit=" kg"
@@ -255,12 +267,15 @@ export function AthleteView({ app, sel, setSel }: { app: AppState; sel: Required
             unit=" × KG"
             sub={bw ? `Körpergewicht ${fmt(bw)} kg` : "ohne Körpergewicht"}
           />
-          <Kpi label="Pmax" value={pmax ? fmt(pmax.power, 0) : "–"} unit=" W" sub={pmax && bw ? `${fmt(pmax.power / bw)} W/kg` : "nicht bestimmbar"} />
           <Kpi
-            label="Last bei Pmax"
-            value={pmax ? fmt(pmax.load) : "–"}
-            unit=" kg"
-            sub={pmax && isNum(pmax.v) ? `bei ca. ${fmt(pmax.v, 2)} m/s` : " "}
+            label="Pmax"
+            value={pmax ? fmt(pmax.power, 0) : "–"}
+            unit=" W"
+            sub={
+              pmax
+                ? `bei ${fmt(pmax.load)} kg${isNum(pmax.v) ? ` / ${fmt(pmax.v, 2)} m/s` : ""}${bw ? ` · ${fmt(pmax.power / bw)} W/kg` : ""}`
+                : "nicht bestimmbar"
+            }
           />
           <Kpi
             label="Profilgüte R²"
@@ -301,7 +316,7 @@ export function AthleteView({ app, sel, setSel }: { app: AppState; sel: Required
               Mean Power, rechte Achse
             </Key>
             <Key shape="dash" color={C.blue}>
-              Verlängerung bis 1RM
+              Verlängerung bis 0 kg (V0) und 1RM
             </Key>
             <Key shape="diamond" color={C.ink}>
               Pmax

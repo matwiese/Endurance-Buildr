@@ -280,6 +280,12 @@ function lvChart(w: Writer, ex: ExerciseReport, x: number, y: number, width: num
     doc.setDrawColor(COL.blue);
     doc.setLineWidth(0.5);
     doc.line(sx(p.minL!), sy(lv(p.minL!)), sx(p.maxL!), sy(lv(p.maxL!)));
+    // Verlängerung bis 0 kg Zusatzlast (V0)
+    if (p.minL! > 0 && inside(lv(0))) {
+      doc.setLineDashPattern([1.2, 1], 0);
+      doc.line(sx(0), sy(lv(0)), sx(p.minL!), sy(lv(p.minL!)));
+      doc.setLineDashPattern([], 0);
+    }
     if (ex.e1rm && ex.e1rm > p.maxL! && ex.e1rm <= xr.top) {
       doc.setLineDashPattern([1.2, 1], 0);
       doc.line(sx(p.maxL!), sy(lv(p.maxL!)), sx(ex.e1rm), sy(lv(ex.e1rm)));
@@ -341,6 +347,15 @@ function lvChart(w: Writer, ex: ExerciseReport, x: number, y: number, width: num
       doc.setFillColor(COL.blue);
       doc.circle(sx(s.load), sy(s.best.v), 1.1, "F");
     }
+  }
+  // V0 bei 0 kg
+  if (p.valid && inside(p.lin!.a)) {
+    doc.setFillColor(COL.white);
+    doc.setDrawColor(COL.blue);
+    doc.setLineWidth(0.45);
+    doc.circle(sx(0), sy(p.lin!.a), 1.3, "FD");
+    w.font(7, "bold", COL.blue);
+    w.text(`V0 ${f(p.lin!.a, 2)} m/s`, sx(0) + 2.5, sy(p.lin!.a) - 1.8);
   }
   // 1RM
   if (ex.e1rm && p.mvt != null && ex.e1rm <= xr.top) {
@@ -534,6 +549,7 @@ function overviewPage(w: Writer, r: AthleteReport, ctx: ReportContext, created: 
   const method = [
     ctx.protocolText + ".",
     `Je Satz zählt die schnellste Wiederholung mit ausreichendem Bewegungsweg. Profilgerade: ${ctx.fitModel}; das 1RM ist die Last, bei der die Gerade die Geschwindigkeit bei 1RM erreicht, mit 90-%-Intervall (Delta-Methode).`,
+    `V0 ist die Geschwindigkeit der Profilgeraden bei 0 kg Zusatzlast (nur der eigene Körper wird bewegt), linear extrapoliert von der leichtesten Last; L0 die Last bei Geschwindigkeit 0. Zum Vergleich mit dem Squat Jump: V0 aus der Mean Velocity entspricht der mittleren Geschwindigkeit der Streckphase, also etwa der halben Absprunggeschwindigkeit (Samozino); bei einer Kniebeuge ohne Absprung liegt sie wegen des Abbremsens am Ende etwas tiefer.`,
     `Unsicherheit des 1RM (CV): Standardfehler der Schätzung in kg und in % des 1RM, wie bei GymAware „± kg“. Der farbige Korridor um die Gerade schneidet die Geschwindigkeit bei 1RM genau bei 1RM ± Standardfehler; grün bis 2,5 %, gelb bis 5 %, rot darüber (Richtwerte).`,
     "Pmax aus einer Parabel durch die Mean Power über der Last. Kraft-Geschwindigkeits-Profil: Kraft = (Last + Körpermassen-Anteil) · (g + a) gegen die Mean Velocity; F0 und V0 sind die Achsenabschnitte, Pmax = F0 · V0 / 4.",
     "Geschwindigkeiten bei 1RM: " +
@@ -597,7 +613,16 @@ function exercisePage(w: Writer, r: AthleteReport, ex: ExerciseReport, ctx: Repo
     "m/s",
     ex.settings.mvtSource === "athlete" ? "individuell" : ex.settings.mvtSource === "exercise" ? "für die Übung festgelegt" : "Standard der Übung",
   );
-  w.kpi(PAGE.m + 3 * (kw + 2), ky, kw, "V0 / L0", p.valid ? f(p.lin!.a, 2) : "–", "m/s", ex.l0 ? `L0 ${f(ex.l0, 0)} kg` : " ");
+  w.kpi(
+    PAGE.m + 3 * (kw + 2),
+    ky,
+    kw,
+    "V0 · v bei 0 kg",
+    p.valid ? f(p.lin!.a, 2) : "–",
+    "m/s",
+    p.valid ? `extrapoliert ab ${f(p.minL, 0)} kg${ex.l0 ? `\nL0 ${f(ex.l0, 0)} kg` : ""}` : " ",
+    COL.blue,
+  );
   w.kpi(
     PAGE.m + 4 * (kw + 2),
     ky,

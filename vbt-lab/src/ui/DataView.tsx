@@ -356,6 +356,14 @@ export function DataView({ app }: { app: AppState }) {
           ganze Gerade. Bei nur zwei Lasten lässt sich kein Intervall angeben.
         </p>
         <p>
+          <strong>V0 – Geschwindigkeit bei 0 kg.</strong> Die Profilgerade wird (gestrichelt) bis 0 kg Zusatzlast verlängert; dort
+          wird nur noch der eigene Körper bewegt. Das ist eine lineare Extrapolation von der leichtesten Last aus und umso
+          verlässlicher, je leichter diese war (im Stufentest ab 20 kg gut, ab mehr als 40 % des 1RM wird gewarnt). Zum Vergleich
+          mit dem Squat Jump (Samozino/Morin): V0 aus der Mean Velocity entspricht der mittleren Geschwindigkeit der Streckphase,
+          das ist etwa die halbe Absprunggeschwindigkeit (v̄ = v_Absprung / 2). Bei einer Kniebeuge ohne Absprung wird am Ende
+          abgebremst, V0 liegt dann etwas tiefer als beim Sprung.
+        </p>
+        <p>
           <strong>Unsicherheit des 1RM (CV).</strong> Wie bei GymAware als „± kg“ und in % des 1RM: der Standardfehler der
           1RM-Schätzung (etwa 68 % Sicherheit), geteilt durch das 1RM. Der farbige Korridor um die Gerade ist genau so breit, dass er
           die Geschwindigkeit bei 1RM bei 1RM ± Standardfehler schneidet. Farbe: grün bis 2,5 %, gelb bis 5 %, rot darüber
