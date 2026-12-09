@@ -42,6 +42,18 @@ mit 1RM-Schätzung inkl. 90-%-Intervall. Nachfolger der Einzeldatei-App „VBT-P
   „PDF-Entwicklungsbericht“ über alle Übungen und Tests einer Person (Athlet:in und Berichte)
 - Import mehrerer CSV-Dateien, Team-Export als CSV (Excel-tauglich), Druckansicht, Verlauf
 
+## Starten per Doppelklick
+
+- **Windows:** `Start-Velocity.bat` doppelklicken. **Mac:** `Start-Velocity.command`.
+- Beim ersten Start und nach jedem Update werden Pakete installiert bzw. die App neu gebaut (einmalig, kurz).
+- Danach öffnet sich der Browser mit **http://localhost:8788**. Das schwarze Fenster offen lassen; Schließen beendet die App.
+- Läuft die App schon, öffnet ein weiterer Doppelklick nur den Browser.
+- Verknüpfung auf den Desktop: Rechtsklick auf `Start-Velocity.bat` → *Senden an* → *Desktop (Verknüpfung erstellen)*.
+
+**Mehrere Programme gleichzeitig:** Jedes Programm braucht einen eigenen Port. Force-Velocity-Lab nutzt **8788**
+(z. B. Jump Analyzer 8787, Sprint 8789). Ändern: in `Start-Velocity.bat` die Zahl bei `set PORT=` anpassen.
+Der Browser speichert lokale Daten je Adresse inklusive Port; die Server-Datenbank ist davon nicht betroffen.
+
 ## Betriebsarten
 
 | | Speicherort der Daten | Für |
@@ -77,7 +89,7 @@ Voraussetzung: **Node.js ab Version 22.13** (empfohlen: aktuelle LTS-Version) vo
      "accountId": "GymAware-Account-ID",
      "token": "GymAware-API-Token",
      "host": "0.0.0.0",
-     "port": 8787,
+     "port": 8788,
      "users": {
        "anna": "scrypt$…",
        "ben": "scrypt$…"
@@ -86,12 +98,12 @@ Voraussetzung: **Node.js ab Version 22.13** (empfohlen: aktuelle LTS-Version) vo
    ```
 
    Diese Datei enthält Zugangsdaten. Sie ist in `.gitignore` und darf nicht weitergegeben werden.
-5. Starten und testen: `npm start`, dann im Browser eines anderen PCs `http://SERVERNAME:8787`.
+5. Starten und testen: `npm start`, dann im Browser eines anderen PCs `http://SERVERNAME:8788`.
    Falls die Seite nicht lädt, die Windows-Firewall für den Port öffnen
    (PowerShell als Administrator):
 
    ```bash
-   New-NetFirewallRule -DisplayName "Force-Velocity-Lab" -Direction Inbound -Protocol TCP -LocalPort 8787 -Action Allow
+   New-NetFirewallRule -DisplayName "Force-Velocity-Lab" -Direction Inbound -Protocol TCP -LocalPort 8788 -Action Allow
    ```
 
 6. **Automatisch mit Windows starten** – Aufgabenplanung („Task Scheduler“):
@@ -122,7 +134,7 @@ Server stoppen, neue Programmdateien über den Ordner kopieren, **`server/config
 ### HTTPS (empfohlen)
 
 Ohne HTTPS gehen Passwörter unverschlüsselt durchs Firmennetz. Zertifikat und Schlüssel (PEM-Dateien,
-z. B. von der IT) eintragen, dann läuft die App unter `https://SERVERNAME:8787`:
+z. B. von der IT) eintragen, dann läuft die App unter `https://SERVERNAME:8788`:
 
 ```json
 "tlsCert": "C:/ForceVelocityLab/cert/server.crt",
@@ -136,7 +148,7 @@ z. B. von der IT) eintragen, dann läuft die App unter `https://SERVERNAME:8787`
 | `accountId`, `token` | `GYMAWARE_ACCOUNT_ID`, `GYMAWARE_TOKEN` | – | GymAware-Zugang (Settings → Tokens) |
 | `users` | – | – | Coaches: Name → Passwort-Hash |
 | `appUser`, `appPassword` | `APP_USER`, `APP_PASSWORD` | – | einzelner gemeinsamer Zugang (Alternative zu `users`) |
-| `host`, `port` | `HOST`, `PORT` | `127.0.0.1`, `8787` | `0.0.0.0` = im Netz erreichbar |
+| `host`, `port` | `HOST`, `PORT` | `127.0.0.1`, `8788` | `0.0.0.0` = im Netz erreichbar |
 | `dbPath` | `DB_PATH` | `server/data/fvlab.sqlite` | `off` = keine zentrale Datenbank |
 | `backupDir`, `backupKeep` | `BACKUP_DIR`, `BACKUP_KEEP` | `server/data/backups`, `30` | tägliche Sicherung |
 | `tlsCert`, `tlsKey` | `TLS_CERT`, `TLS_KEY` | – | HTTPS |

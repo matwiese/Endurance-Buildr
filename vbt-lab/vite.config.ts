@@ -12,6 +12,6 @@ export default defineConfig(({ mode }) => ({
     alias: Object.fromEntries(["html2canvas", "dompurify", "canvg"].map((m) => [m, new URL("./src/ui/pdf/unused-stub.ts", import.meta.url).pathname])),
   },
   build: { outDir: mode === "single" ? "dist-single" : "dist" },
-  server: { proxy: { "/api": "http://localhost:8787" } },
+  server: { proxy: { "/api": "http://localhost:8788" } },
   test: { environment: "node" },
 }));

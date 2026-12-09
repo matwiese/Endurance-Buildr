@@ -4,7 +4,7 @@
   "base": "https://cloud.gymaware.com/api",
   "auth": "basic",
   "host": "0.0.0.0",
-  "port": 8787,
+  "port": 8788,
   "users": {
     "anna": "scrypt$… (mit node server/hash-password.mjs erzeugen)",
     "ben": "scrypt$…"

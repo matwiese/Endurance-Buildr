@@ -17,7 +17,7 @@
  *   DB_PATH               zentrale Datenbank (Standard: server/data/fvlab.sqlite); "off" schaltet sie ab
  *   BACKUP_DIR / BACKUP_KEEP  tägliche Sicherungen (Standard: server/data/backups, 30 Stück)
  *   TLS_CERT / TLS_KEY    Pfade zu Zertifikat und Schlüssel → HTTPS
- *   HOST / PORT           Standard 127.0.0.1:8787; für das Firmennetz HOST=0.0.0.0
+ *   HOST / PORT           Standard 127.0.0.1:8788; für das Firmennetz HOST=0.0.0.0
  *
  * Hinweis: Die genauen Endpunkte, Parameter und Felder der GymAware-API sind noch nicht
  * mit echten Zugangsdaten geprüft. Der Endpunkt /api/gymaware/probe dient genau dazu.
@@ -55,7 +55,7 @@ const GA = {
 const APP_USER = cfg("APP_USER", "appUser", "coach");
 const APP_PASSWORD = cfg("APP_PASSWORD", "appPassword");
 const HOST = cfg("HOST", "host", "127.0.0.1");
-const PORT = Number(cfg("PORT", "port", 8787));
+const PORT = Number(cfg("PORT", "port", 8788));
 /** Relative Pfade gelten ab dem Projektordner (vbt-lab). */
 const inProject = (p) => (p ? (isAbsolute(p) ? p : resolve(here, "..", p)) : p);
 const DB_PATH = cfg("DB_PATH", "dbPath", join(here, "data", "fvlab.sqlite"));
@@ -511,7 +511,7 @@ server.on("error", (e) => {
   if (e.code === "EADDRINUSE") {
     console.error(`\nPort ${PORT} ist schon belegt – die App läuft vermutlich bereits in einem anderen Fenster.`);
     console.error(`Öffne einfach http://${HOST}:${PORT} im Browser.`);
-    console.error(`Oder: anderes Fenster schließen, oder einen anderen Port wählen (Windows: "set PORT=8788", Mac: "PORT=8788 npm start").\n`);
+    console.error(`Oder: anderes Fenster schließen, oder in Start-Velocity.bat bei PORT eine andere Zahl eintragen.\n`);
   } else {
     console.error("Server konnte nicht starten:", e.message);
   }
